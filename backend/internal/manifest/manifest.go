@@ -14,6 +14,8 @@ import (
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/HenryKropp/app-hub/backend/internal/egress"
 )
 
 const (
@@ -83,6 +85,9 @@ type Manifest struct {
 	Backup          *PersonRef  `yaml:"backup,omitempty" json:"backup"`
 	Tags            []string    `yaml:"tags,omitempty" json:"tags"`
 	DependsOn       []string    `yaml:"depends_on,omitempty" json:"depends_on"`
+	// Sites the app talks to (ADR 049): exact hosts or "*.domain". They join
+	// the version's risk, so a new one goes through approval.
+	Sites []string `yaml:"sites,omitempty" json:"sites,omitempty"`
 	Build           *Build      `yaml:"build,omitempty" json:"build"`
 	Notes           []string    `yaml:"notes,omitempty" json:"notes"`
 	Shared          *Shared     `yaml:"shared,omitempty" json:"shared"`
@@ -235,8 +240,24 @@ type PersonRef struct {
 }
 
 // Validate returns plain-Portuguese problems that block publishing.
+// MaxSites caps the sites a ficha declares.
+const MaxSites = 50
+
+// SitesProblem is the message for a bad sites list.
+const SitesProblem = "Revise os sites da ficha: sem https://, caminho ou porta; curinga só no começo (*.exemplo.com); no máximo 50."
+
 func (m Manifest) Validate() []string {
 	var errs []string
+	if len(m.Sites) > MaxSites {
+		errs = append(errs, SitesProblem)
+	} else {
+		for _, s := range m.Sites {
+			if !egress.ValidEntry(s) {
+				errs = append(errs, SitesProblem)
+				break
+			}
+		}
+	}
 	if m.Kind == KindScript {
 		errs = append(errs, m.ScriptProblems()...)
 	}
