@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bindPersonSSOSubject = `-- name: BindPersonSSOSubject :execrows
+UPDATE people SET sso_subject = $1::text WHERE id = $2 AND sso_subject IS NULL
+`
+
+type BindPersonSSOSubjectParams struct {
+	Subject string `json:"subject"`
+	ID      int64  `json:"id"`
+}
+
+func (q *Queries) BindPersonSSOSubject(ctx context.Context, arg BindPersonSSOSubjectParams) (int64, error) {
+	result, err := q.db.Exec(ctx, bindPersonSSOSubject, arg.Subject, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createSSORequest = `-- name: CreateSSORequest :exec
 INSERT INTO sso_requests (state, provider, nonce, verifier, purpose, company, domain, person_id, invite_token, volta, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -77,6 +94,27 @@ func (q *Queries) DropRequiredPasswordSessions(ctx context.Context, domain strin
 	return result.RowsAffected(), nil
 }
 
+const getPersonByEmailFold = `-- name: GetPersonByEmailFold :one
+SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at, sso_subject FROM people WHERE lower(email) = lower($1::text) ORDER BY id LIMIT 1
+`
+
+func (q *Queries) GetPersonByEmailFold(ctx context.Context, email string) (Person, error) {
+	row := q.db.QueryRow(ctx, getPersonByEmailFold, email)
+	var i Person
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.RoleID,
+		&i.DisabledAt,
+		&i.LastLoginAt,
+		&i.SsoSubject,
+	)
+	return i, err
+}
+
 const getSSODomain = `-- name: GetSSODomain :one
 SELECT domain, provider, tenant_id, required, linked_by, linked_at FROM sso_domains WHERE domain = $1
 `
@@ -126,6 +164,18 @@ func (q *Queries) ListSSODomains(ctx context.Context) ([]SsoDomain, error) {
 	return items, nil
 }
 
+const releasePersonSSOSubject = `-- name: ReleasePersonSSOSubject :execrows
+UPDATE people SET sso_subject = NULL WHERE id = $1
+`
+
+func (q *Queries) ReleasePersonSSOSubject(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, releasePersonSSOSubject, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setSSODomainRequired = `-- name: SetSSODomainRequired :execrows
 UPDATE sso_domains SET required = $1 WHERE domain = $2
 `
@@ -141,4 +191,55 @@ func (q *Queries) SetSSODomainRequired(ctx context.Context, arg SetSSODomainRequ
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertSSODomain = `-- name: UpsertSSODomain :exec
+INSERT INTO sso_domains (domain, provider, tenant_id, linked_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (domain) DO UPDATE SET provider = EXCLUDED.provider, tenant_id = EXCLUDED.tenant_id,
+    linked_by = EXCLUDED.linked_by, linked_at = now()
+`
+
+type UpsertSSODomainParams struct {
+	Domain   string      `json:"domain"`
+	Provider string      `json:"provider"`
+	TenantID string      `json:"tenant_id"`
+	LinkedBy pgtype.Int8 `json:"linked_by"`
+}
+
+func (q *Queries) UpsertSSODomain(ctx context.Context, arg UpsertSSODomainParams) error {
+	_, err := q.db.Exec(ctx, upsertSSODomain,
+		arg.Domain,
+		arg.Provider,
+		arg.TenantID,
+		arg.LinkedBy,
+	)
+	return err
+}
+
+const useSSORequest = `-- name: UseSSORequest :one
+UPDATE sso_requests SET used_at = now()
+WHERE state = $1 AND used_at IS NULL AND expires_at > now()
+RETURNING state, provider, nonce, verifier, purpose, company, domain, person_id, invite_token, volta, expires_at, used_at
+`
+
+// Takes a pending sign-in once: a used or expired state answers no rows.
+func (q *Queries) UseSSORequest(ctx context.Context, state string) (SsoRequest, error) {
+	row := q.db.QueryRow(ctx, useSSORequest, state)
+	var i SsoRequest
+	err := row.Scan(
+		&i.State,
+		&i.Provider,
+		&i.Nonce,
+		&i.Verifier,
+		&i.Purpose,
+		&i.Company,
+		&i.Domain,
+		&i.PersonID,
+		&i.InviteToken,
+		&i.Volta,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
+	return i, err
 }

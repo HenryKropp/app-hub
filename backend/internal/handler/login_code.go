@@ -168,6 +168,14 @@ func (h *Handler) confirmLoginCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, wrongLoginCode)
 		return
 	}
+	// The company may have required Microsoft/Google after the code was sent.
+	if provider, err := h.ssoRequiredProvider(r.Context(), p); err != nil {
+		internalError(w, "sso required", err)
+		return
+	} else if provider != "" {
+		writeError(w, http.StatusForbidden, "Sua empresa pede para entrar com "+providerLabel(provider)+".")
+		return
+	}
 	err = h.q.InTx(r.Context(), func(q *sqlc.Queries) error {
 		n, err := q.UseLoginChallenge(r.Context(), id)
 		if err != nil {

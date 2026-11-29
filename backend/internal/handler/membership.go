@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -121,16 +122,19 @@ func (h *Handler) approveMembership(w http.ResponseWriter, r *http.Request) {
 	h.issueInvitation(w, r, true)
 }
 
-// Approval produces a targeted invitation, not an account. The administrator
-// must deliver its link to that person's email via a trusted channel.
+// Approval of a form request produces a targeted invitation, not an account;
+// its link goes by e-mail when e-mail is on, and the administrator may also
+// copy it. Approval of a request made with Microsoft/Google (the provider
+// proved the e-mail) creates the person directly, without a password.
 func (h *Handler) issueInvitation(w http.ResponseWriter, r *http.Request, fromRequest bool) {
 	me, acc, ok := h.requirePerm(w, r, access.ManageRoles)
 	if !ok {
 		return
 	}
 	var b struct {
-		Email  string `json:"email"`
-		RoleID int64  `json:"role_id"`
+		Email   string  `json:"email"`
+		RoleID  int64   `json:"role_id"`
+		AreaIDs []int64 `json:"area_ids"`
 	}
 	if !readJSON(w, r, &b) {
 		return
@@ -160,8 +164,18 @@ func (h *Handler) issueInvitation(w http.ResponseWriter, r *http.Request, fromRe
 		internalError(w, "lock invitations", err)
 		return
 	}
+	areas, valid, err := cleanAreaIDs(r.Context(), tx, b.AreaIDs)
+	if err != nil {
+		internalError(w, "check invitation areas", err)
+		return
+	}
+	if !valid {
+		writeError(w, 400, "Escolha áreas que existem.")
+		return
+	}
+	var requestName, viaSSO string
 	if fromRequest {
-		err = tx.QueryRow(r.Context(), `SELECT email FROM membership_requests WHERE id=$1 AND status='pending' FOR UPDATE`, requestID).Scan(&b.Email)
+		err = tx.QueryRow(r.Context(), `SELECT email,name,via_sso FROM membership_requests WHERE id=$1 AND status='pending' FOR UPDATE`, requestID).Scan(&b.Email, &requestName, &viaSSO)
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, 404, "Pedido não encontrado ou já analisado.")
 			return
@@ -178,6 +192,10 @@ func (h *Handler) issueInvitation(w http.ResponseWriter, r *http.Request, fromRe
 	}
 	if exists {
 		writeError(w, 409, "Essa pessoa já faz parte da empresa.")
+		return
+	}
+	if viaSSO != "" {
+		h.approveSSORequest(w, r, tx, me.ID, requestID, requestName, b.Email, role.ID, areas)
 		return
 	}
 	var count int
@@ -200,7 +218,7 @@ func (h *Handler) issueInvitation(w http.ResponseWriter, r *http.Request, fromRe
 		internalError(w, "replace invitation", err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO membership_invitations(token_hash,email,role_id,created_by) VALUES($1,$2,$3,$4)`, invitationHash(token), b.Email, role.ID, me.ID); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO membership_invitations(token_hash,email,role_id,created_by,area_ids) VALUES($1,$2,$3,$4,$5)`, invitationHash(token), b.Email, role.ID, me.ID, areas); err != nil {
 		internalError(w, "issue invitation", err)
 		return
 	}
@@ -213,7 +231,51 @@ func (h *Handler) issueInvitation(w http.ResponseWriter, r *http.Request, fromRe
 		return
 	}
 	// Fragments do not enter HTTP access logs or Referer headers.
-	writeJSON(w, 201, map[string]string{"url": strings.TrimRight(h.cfg.BaseURL, "/") + "/convite#token=" + token})
+	url := strings.TrimRight(h.cfg.BaseURL, "/") + "/convite#token=" + token
+	if h.mail != nil {
+		text := "Você foi convidado para entrar no Ziv (" + h.companyLabel(r.Context()) + ").\n\n" +
+			"Abra o link abaixo para aceitar. Ele vale por 7 dias.\n\n" + url +
+			"\n\nSe você não esperava este convite, ignore este e-mail."
+		if err := h.mail.Send(r.Context(), b.Email, "Convite para o Ziv", text); err != nil {
+			slog.Warn("send invitation", "err", err)
+		}
+	}
+	writeJSON(w, 201, map[string]string{"url": url})
+}
+
+// approveSSORequest creates the person of a request made with Microsoft or
+// Google (no invitation, no password) and tells them by e-mail.
+func (h *Handler) approveSSORequest(w http.ResponseWriter, r *http.Request, tx pgx.Tx, reviewer, requestID int64, name, email string, roleID int64, areas []int64) {
+	ctx := r.Context()
+	person, err := h.q.WithTx(tx).CreatePerson(ctx, sqlc.CreatePersonParams{Name: name, Email: email, RoleID: roleID})
+	if isUnique(err) {
+		writeError(w, 409, "Essa pessoa já faz parte da empresa.")
+		return
+	}
+	if err != nil {
+		internalError(w, "create approved person", err)
+		return
+	}
+	if err = addAreaMembers(ctx, tx, person.ID, areas); err != nil {
+		internalError(w, "approved person areas", err)
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE membership_requests SET status='approved',reviewed_at=now(),reviewed_by=$2 WHERE id=$1`, requestID, reviewer); err != nil {
+		internalError(w, "approve membership request", err)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		internalError(w, "commit approved person", err)
+		return
+	}
+	if h.mail != nil {
+		text := "Seu pedido para entrar no Ziv (" + h.companyLabel(ctx) + ") foi aprovado.\n\n" +
+			"Entre com a conta Microsoft ou Google da sua empresa em: " + strings.TrimRight(h.cfg.BaseURL, "/") + "/entrar"
+		if err := h.mail.Send(ctx, email, "Seu acesso ao Ziv foi aprovado", text); err != nil {
+			slog.Warn("send approval", "err", err)
+		}
+	}
+	writeJSON(w, 201, map[string]any{"created": true, "id": person.ID})
 }
 
 func (h *Handler) revokeInvitation(w http.ResponseWriter, r *http.Request) {
@@ -323,7 +385,8 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var email string
 	var id, roleID int64
-	err = tx.QueryRow(r.Context(), `SELECT id,email,role_id FROM membership_invitations WHERE token_hash=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`, invitationHash(b.Token)).Scan(&id, &email, &roleID)
+	var areas []int64
+	err = tx.QueryRow(r.Context(), `SELECT id,email,role_id,area_ids FROM membership_invitations WHERE token_hash=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`, invitationHash(b.Token)).Scan(&id, &email, &roleID, &areas)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 410, "Convite inválido, expirado ou já utilizado.")
 		return
@@ -340,6 +403,10 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		internalError(w, "create invited person", err)
+		return
+	}
+	if err = addAreaMembers(r.Context(), tx, person.ID, areas); err != nil {
+		internalError(w, "invited person areas", err)
 		return
 	}
 	if _, err = tx.Exec(r.Context(), `UPDATE membership_invitations SET accepted_at=now() WHERE id=$1`, id); err != nil {

@@ -201,6 +201,7 @@ func (q *Queries) GetSessionPerson(ctx context.Context, token string) (Person, e
 
 const listPeople = `-- name: ListPeople :many
 SELECT p.id, p.name, p.email, p.role_id, r.name AS role_name, p.created_at, p.disabled_at,
+       (p.sso_subject IS NOT NULL)::boolean AS sso_linked,
        COALESCE((SELECT array_agg(m.area_id ORDER BY m.area_id) FROM area_members m WHERE m.person_id = p.id), '{}')::bigint[] AS area_ids
 FROM people p
 JOIN roles r ON r.id = p.role_id
@@ -215,6 +216,7 @@ type ListPeopleRow struct {
 	RoleName   string             `json:"role_name"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	DisabledAt pgtype.Timestamptz `json:"disabled_at"`
+	SsoLinked  bool               `json:"sso_linked"`
 	AreaIds    []int64            `json:"area_ids"`
 }
 
@@ -235,6 +237,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 			&i.RoleName,
 			&i.CreatedAt,
 			&i.DisabledAt,
+			&i.SsoLinked,
 			&i.AreaIds,
 		); err != nil {
 			return nil, err

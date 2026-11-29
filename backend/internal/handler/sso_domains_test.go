@@ -216,14 +216,14 @@ func TestSSORequireDropsPasswordSessions(t *testing.T) {
 	if len(out.Domains) != 1 || !out.Domains[0].Required {
 		t.Fatalf("domains %+v", out.Domains)
 	}
-	// Turning it off ends nothing.
-	loginAs(t, anaPwd, "ana@exemplo.com")
+	// Turning it off ends nothing, and the password works again.
 	if st := admin.do("PUT", "/api/security/sso/domains/exemplo.com", map[string]bool{"required": false}, nil); st != http.StatusNoContent {
 		t.Fatalf("unrequire = %d", st)
 	}
-	if !loggedIn(anaPwd) {
+	if !loggedIn(anaSSO) {
 		t.Fatal("turning off should not end sessions")
 	}
+	loginAs(t, anaPwd, "ana@exemplo.com")
 	if st := admin.do("PUT", "/api/security/sso/domains/nao-ligado.com", map[string]bool{"required": true}, nil); st != http.StatusNotFound {
 		t.Fatalf("unknown domain = %d", st)
 	}

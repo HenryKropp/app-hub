@@ -22,3 +22,24 @@ WHERE s.person_id = p.id AND s.method = 'password'
 -- name: CreateSSORequest :exec
 INSERT INTO sso_requests (state, provider, nonce, verifier, purpose, company, domain, person_id, invite_token, volta, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+
+-- name: UseSSORequest :one
+-- Takes a pending sign-in once: a used or expired state answers no rows.
+UPDATE sso_requests SET used_at = now()
+WHERE state = $1 AND used_at IS NULL AND expires_at > now()
+RETURNING *;
+
+-- name: UpsertSSODomain :exec
+INSERT INTO sso_domains (domain, provider, tenant_id, linked_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (domain) DO UPDATE SET provider = EXCLUDED.provider, tenant_id = EXCLUDED.tenant_id,
+    linked_by = EXCLUDED.linked_by, linked_at = now();
+
+-- name: GetPersonByEmailFold :one
+SELECT * FROM people WHERE lower(email) = lower(sqlc.arg(email)::text) ORDER BY id LIMIT 1;
+
+-- name: BindPersonSSOSubject :execrows
+UPDATE people SET sso_subject = sqlc.arg(subject)::text WHERE id = sqlc.arg(id) AND sso_subject IS NULL;
+
+-- name: ReleasePersonSSOSubject :execrows
+UPDATE people SET sso_subject = NULL WHERE id = $1;

@@ -120,6 +120,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/security/export", h.securityExport)
 	mux.HandleFunc("POST /api/security/purge", h.securityPurge)
 	h.registerSSODomains(mux)
+	h.registerSSOLogin(mux)
 	h.registerCredentials(mux)
 	h.registerKeys(mux)
 	h.registerSettings(mux)
@@ -506,6 +507,13 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "E-mail ou senha não conferem.")
 		return
 	}
+	if provider, err := h.ssoRequiredProvider(r.Context(), p); err != nil {
+		internalError(w, "sso required", err)
+		return
+	} else if provider != "" {
+		writeError(w, http.StatusForbidden, "Sua empresa pede para entrar com "+providerLabel(provider)+".")
+		return
+	}
 	// Second step (Fase 1): a browser never confirmed gets a code by e-mail.
 	if h.mail != nil && !h.knownBrowser(w, r, p.ID) {
 		h.askLoginCode(w, r, p)
@@ -560,6 +568,8 @@ type personRow struct {
 	RoleName string  `json:"role_name"`
 	AreaIDs  []int64 `json:"area_ids"`
 	Disabled bool    `json:"disabled"`
+	// SSOLinked: a Microsoft/Google account is bound (Equipe shows "Soltar").
+	SSOLinked bool `json:"sso_linked"`
 }
 
 func nonNil(v []int64) []int64 {
@@ -586,7 +596,7 @@ func (h *Handler) listPeople(w http.ResponseWriter, r *http.Request) {
 		if p.DisabledAt.Valid && !all {
 			continue
 		}
-		out = append(out, personRow{ID: p.ID, Name: p.Name, Email: p.Email, RoleID: p.RoleID, RoleName: p.RoleName, AreaIDs: nonNil(p.AreaIds), Disabled: p.DisabledAt.Valid})
+		out = append(out, personRow{ID: p.ID, Name: p.Name, Email: p.Email, RoleID: p.RoleID, RoleName: p.RoleName, AreaIDs: nonNil(p.AreaIds), Disabled: p.DisabledAt.Valid, SSOLinked: p.SsoLinked})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

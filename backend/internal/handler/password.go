@@ -38,9 +38,10 @@ type ResetLink struct{ CompanyName, URL string }
 var errResetRefused = errors.New("reset refused")
 
 // ssoRequiredFor says whether this company makes the person sign in with
-// Microsoft/Google only (then no password). Task 6 fills this in.
+// Microsoft/Google only (then no password).
 func (h *Handler) ssoRequiredFor(ctx context.Context, p sqlc.Person) (bool, error) {
-	return false, nil
+	provider, err := h.ssoRequiredProvider(ctx, p)
+	return provider != "", err
 }
 
 // IssuePasswordReset creates a reset link when the e-mail has an active

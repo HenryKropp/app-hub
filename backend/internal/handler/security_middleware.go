@@ -165,13 +165,15 @@ func (h *Handler) Secure(next http.Handler) http.Handler {
 		// /oauth/authorize is a GET with no login that writes a pending row, so it
 		// is limited per address too.
 		limited = limited || r.URL.Path == "/oauth/authorize"
+		// SSO start and callback are GETs with no login that write rows.
+		limited = limited || strings.HasPrefix(r.URL.Path, "/api/sso/")
 		accountKey := ""
 		if limited {
 			// The visitor's real address: X-Real-IP only when Caddy (loopback)
 			// sent it, never a header from anywhere else.
 			host := remoteHost(r)
 			limit := signupAttempts
-			if r.URL.Path == "/api/auth/login" || strings.HasPrefix(r.URL.Path, "/api/auth/login/") || r.URL.Path == "/api/entry/invitations/preview" || r.URL.Path == "/api/agent/pair/start" || r.URL.Path == "/oauth/token" || r.URL.Path == "/oauth/authorize" {
+			if r.URL.Path == "/api/auth/login" || strings.HasPrefix(r.URL.Path, "/api/auth/login/") || r.URL.Path == "/api/entry/invitations/preview" || r.URL.Path == "/api/agent/pair/start" || r.URL.Path == "/oauth/token" || r.URL.Path == "/oauth/authorize" || strings.HasPrefix(r.URL.Path, "/api/sso/") {
 				limit = addressAttempts
 			}
 			if r.URL.Path == "/api/auth/login" || r.URL.Path == "/api/entry/login" {

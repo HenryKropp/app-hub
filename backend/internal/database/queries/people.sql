@@ -63,6 +63,7 @@ RETURNING *;
 
 -- name: ListPeople :many
 SELECT p.id, p.name, p.email, p.role_id, r.name AS role_name, p.created_at, p.disabled_at,
+       (p.sso_subject IS NOT NULL)::boolean AS sso_linked,
        COALESCE((SELECT array_agg(m.area_id ORDER BY m.area_id) FROM area_members m WHERE m.person_id = p.id), '{}')::bigint[] AS area_ids
 FROM people p
 JOIN roles r ON r.id = p.role_id

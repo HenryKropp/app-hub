@@ -36,6 +36,10 @@ type WorkspaceOptions struct {
 	// SSOHome is the principal handler, where Microsoft/Google sign-ins are
 	// stored and the callback lands. nil means this handler.
 	SSOHome func() *Handler
+	// SSOBySlug is the handler of the ready company with this slug, or nil;
+	// the SSO callback uses it to answer in the company that started.
+	// nil means only this company is known.
+	SSOBySlug func(ctx context.Context, slug string) *Handler
 	// SharedEnabled says whether this company may run screen apps (always
 	// true for the principal company). nil means on.
 	SharedEnabled func(context.Context) bool
@@ -144,6 +148,10 @@ func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	b.Name, b.Slug = strings.TrimSpace(b.Name), strings.ToLower(strings.TrimSpace(b.Slug))
 	if b.Name == "" || utf8.RuneCountInString(b.Name) > 120 || !regexp.MustCompile(`^[a-z][a-z0-9-]{2,39}$`).MatchString(b.Slug) {
 		writeError(w, 400, "Informe um nome e um endereço de 3 a 40 letras minúsculas, números ou hífens.")
+		return
+	}
+	if me.PasswordHash == "" {
+		writeError(w, 400, "Para criar outra empresa, crie uma senha antes (Esqueci minha senha) ou use o cadastro na entrada principal.")
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(me.PasswordHash), []byte(b.Password)) != nil {

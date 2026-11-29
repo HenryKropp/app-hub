@@ -184,7 +184,7 @@ func (p *Portal) attach(e *entry) {
 	h.SetMail(mail.FromConfig(cfg.ResendAPIKey, cfg.MailFrom, cfg.DevMode))
 	h.SetSSOProviders(p.ssoProviders)
 	opts := handler.WorkspaceOptions{Slug: e.slug, Name: e.name, BasePath: base, Create: p.create, FindLogins: p.findLogins, ForgotPassword: p.forgotPassword}
-	opts.SSOCompany, opts.SSOHome = p.ssoCompany, p.ssoHome
+	opts.SSOCompany, opts.SSOHome, opts.SSOBySlug = p.ssoCompany, p.ssoHome, p.ssoBySlug
 	slug := e.slug
 	opts.SharedEnabled = func(ctx context.Context) bool { return p.SharedEnabled(ctx, slug) }
 	if e.slug == "principal" {
@@ -550,6 +550,20 @@ func (p *Portal) ssoCompany(ctx context.Context, domain string) (*handler.Handle
 		}
 	}
 	return nil, nil
+}
+
+// ssoBySlug is the handler of the ready company with this slug, or nil.
+func (p *Portal) ssoBySlug(ctx context.Context, slug string) *handler.Handler {
+	p.mu.RLock()
+	e := p.entries[slug]
+	p.mu.RUnlock()
+	if e == nil {
+		e = p.load(ctx, slug)
+	}
+	if e == nil {
+		return nil
+	}
+	return e.h
 }
 
 // ssoHome is the principal company's handler, where SSO sign-ins land.

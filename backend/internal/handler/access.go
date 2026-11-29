@@ -20,6 +20,8 @@ type personJSON struct {
 	Leads          []int64  `json:"leads"`
 	Areas          []int64  `json:"areas"`
 	SeesOthersRuns bool     `json:"sees_others_runs"`
+	// HasPassword: false for people created by Microsoft/Google (Configurações shows "Criar senha").
+	HasPassword bool `json:"has_password"`
 }
 
 // personOut is the logged-in person as the frontend needs it: role, what it
@@ -38,7 +40,7 @@ func (h *Handler) personOut(ctx context.Context, p sqlc.Person) (personJSON, err
 		return personJSON{}, err
 	}
 	out := personJSON{ID: p.ID, Name: p.Name, Email: p.Email, RoleID: role.ID, RoleName: role.Name,
-		Permissions: role.Permissions, Leads: leads, Areas: areas}
+		Permissions: role.Permissions, Leads: leads, Areas: areas, HasPassword: p.PasswordHash != ""}
 	if out.Permissions == nil {
 		out.Permissions = []string{}
 	}
