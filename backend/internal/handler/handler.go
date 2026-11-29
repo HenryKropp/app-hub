@@ -80,7 +80,7 @@ type Handler struct {
 	embedCheck func(ctx context.Context, url string, own func(string) bool) bool
 
 	// ssoProviders are the sign-in providers with keys (microsoft, google);
-	// a provider without keys is absent and hidden (ADR 049).
+	// a provider without keys is absent and hidden (ADR 050).
 	ssoProviders map[string]*sso.Provider
 }
 

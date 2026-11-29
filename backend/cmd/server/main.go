@@ -188,7 +188,7 @@ func startShared(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) sha
 }
 
 // ssoProviders builds "Entrar com Microsoft/Google" for the providers whose
-// keys are set (ADR 049). The return address is the principal's
+// keys are set (ADR 050). The return address is the principal's
 // BASE_URL + /api/sso/callback. A provider that fails to build (keys wrong,
 // provider unreachable) is logged and left off: the Hub still starts.
 func ssoProviders(ctx context.Context, cfg config.Config) map[string]*sso.Provider {

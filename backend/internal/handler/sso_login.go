@@ -1,6 +1,6 @@
 package handler
 
-// Entrar com Microsoft ou Google (Segurança Fase 1, ADR 049). Any company
+// Entrar com Microsoft ou Google (Segurança Fase 1, ADR 050). Any company
 // starts the sign-in; the callback lands on the principal (one return
 // address registered with each provider), finds the company by the e-mail
 // domain and hands the verified identity to that company's handler. The

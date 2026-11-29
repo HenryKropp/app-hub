@@ -1,4 +1,4 @@
--- Segurança Fase 1 (ADR 049): "Esqueci minha senha". A link valid for 30
+-- Segurança Fase 1 (ADR 050): "Esqueci minha senha". A link valid for 30
 -- minutes, used once. Only the hash of the token is stored.
 CREATE TABLE IF NOT EXISTS password_resets (
     token      TEXT PRIMARY KEY, -- sha256 of the token in the link

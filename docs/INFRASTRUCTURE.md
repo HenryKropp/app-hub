@@ -26,6 +26,12 @@
   2. No `~/ziv/ziv.env`: `HUB_SECRET_KEY=<nova>` e `HUB_SECRET_KEYS_OLD=<antiga>`. Reiniciar o Ziv (`systemctl --user restart ziv`).
   3. Recifrar tudo: `set -a; . ~/ziv/ziv.env; set +a; ~/ziv/trocarchave` (o deploy envia o programa). Ele diz quantas chaves e cópias recifrou; rodar de novo não faz mal.
   4. Tirar `HUB_SECRET_KEYS_OLD` do `ziv.env` e reiniciar. A chave antiga pode ser apagada.
+- **Entrar com Microsoft ou Google** (Fase 1 de segurança, ADR 050). Um cadastro só da Ziv em cada provedor, feito uma vez. Sem as chaves, os botões não aparecem.
+  1. **Microsoft** (https://entra.microsoft.com, com qualquer conta Microsoft): *Registros de aplicativo* → *Novo registro*. Em tipos de conta, escolher **"Contas em qualquer diretório organizacional"**. Em URI de redirecionamento, escolher *Web* e colar `https://zivapp.duckdns.org/api/sso/callback` (ou o `BASE_URL` do momento + `/api/sso/callback`). Copiar o *ID do aplicativo (cliente)*. Em *Certificados e segredos*, criar um segredo e copiar o **Valor** (aparece uma vez só; vence, então anotar a data para trocar).
+  2. **Google** (https://console.cloud.google.com, no projeto da VM): *APIs e serviços* → *Tela de consentimento OAuth*, tipo **Externo**, escopos `openid`, `email`, `profile`. Depois, *Credenciais* → *Criar credencial* → *ID do cliente OAuth* → **Aplicativo da Web**, com o mesmo endereço de retorno. Enquanto o app estiver "em teste", só entram os e-mails cadastrados como testadores. Para publicar, o Google pede um domínio verificado (o domínio próprio).
+  3. No `~/ziv/ziv.env`: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (o `BASE_URL` precisa estar certo). Reiniciar o Ziv. No log aparece se algum provedor não carregou.
+  4. Cada empresa liga o próprio domínio em **Admin → Entrar com a conta da empresa**.
+- **Número por e-mail e "esqueci minha senha"** só funcionam com `RESEND_API_KEY` e `MAIL_FROM` no `ziv.env` (domínio próprio verificado na Resend). Sem eles, o Admin mostra um aviso e o login segue só com a senha.
 
 ## Replit (26/10/2026, substituído pela produção acima)
 

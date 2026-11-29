@@ -1,6 +1,6 @@
 package handler
 
-// SSO domains (Segurança Fase 1, ADR 049): a company links its e-mail
+// SSO domains (Segurança Fase 1, ADR 050): a company links its e-mail
 // domain to Microsoft or Google, may require it, and may unlink it. The
 // first company to link a domain keeps it (no DNS proof, Henry's decision).
 

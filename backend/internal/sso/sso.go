@@ -1,5 +1,5 @@
 // Package sso signs people in with Microsoft (Entra, work accounts) or Google
-// (Workspace) using OpenID Connect with PKCE, state and nonce (ADR 049).
+// (Workspace) using OpenID Connect with PKCE, state and nonce (ADR 050).
 // It only proves who the person is; which company they belong to is the
 // handler's job (the e-mail domain linked by that company).
 package sso

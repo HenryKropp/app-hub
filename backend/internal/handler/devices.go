@@ -1,6 +1,6 @@
 package handler
 
-// Connected devices (Segurança Fase 1, ADR 049): each person sees where they
+// Connected devices (Segurança Fase 1, ADR 050): each person sees where they
 // are signed in and can end any of those sessions; a manager can sign a
 // person out everywhere without disabling them.
 

@@ -1,6 +1,6 @@
 package handler
 
-// E-mail code at sign-in (Segurança Fase 1, ADR 049). After the right
+// E-mail code at sign-in (Segurança Fase 1, ADR 050). After the right
 // password, a browser this person has never confirmed gets a 6-digit code by
 // e-mail; once confirmed, the browser is known and is not asked again
 // (Henry: no 30-day expiry). Without a mail sender the code is skipped, so

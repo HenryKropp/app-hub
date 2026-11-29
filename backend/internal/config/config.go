@@ -29,7 +29,7 @@ type Config struct {
 	ResendAPIKey string // RESEND_API_KEY
 	MailFrom     string // MAIL_FROM, ex.: "Ziv <codigo@ziv.app.br>"
 
-	// Entrar com Microsoft/Google (ADR 049); a provider without both keys
+	// Entrar com Microsoft/Google (ADR 050); a provider without both keys
 	// is hidden.
 	MicrosoftClientID     string // MICROSOFT_CLIENT_ID
 	MicrosoftClientSecret string // MICROSOFT_CLIENT_SECRET

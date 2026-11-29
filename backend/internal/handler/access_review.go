@@ -1,6 +1,6 @@
 package handler
 
-// Access review (Segurança Fase 1, ADR 049): every 90 days whoever manages
+// Access review (Segurança Fase 1, ADR 050): every 90 days whoever manages
 // people goes through the active people and marks each one "continua" or
 // "remover". Removing is the same disable as on Equipe (it can be undone).
 // Nobody loses access for lack of a decision; the review just cannot finish.

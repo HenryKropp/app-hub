@@ -1,6 +1,6 @@
 package handler
 
-// "Esqueci minha senha" and "Trocar a senha" (Segurança Fase 1, ADR 049).
+// "Esqueci minha senha" and "Trocar a senha" (Segurança Fase 1, ADR 050).
 // The forgot link is valid for 30 minutes and works once; only its hash is
 // stored. Resetting or changing the password ends the other sessions and
 // known browsers, and an e-mail tells the person the password changed. An

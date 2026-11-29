@@ -317,7 +317,7 @@ Cada item tem teste automático.
 3. Esqueci/trocar senha.
 4. SSO: domínios, login, convite, pedido, amarração e exigir.
 5. Revisão de acessos.
-6. Telas, ADR 049 e TASKS.
+6. Telas, ADR 050 e TASKS.
 
 ## Minhas decisões (para o Henry conferir)
 

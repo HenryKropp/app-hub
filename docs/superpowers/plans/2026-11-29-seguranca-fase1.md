@@ -285,4 +285,4 @@ Equipe → pessoa: Desconectar de todos os aparelhos · Soltar conta Microsoft/G
 
 ### Task 9: Docs
 
-- [ ] `docs/adr/049-seguranca-fase1.md` (Context/Decision/Rationale/Consequences like ADR 048), `docs/TASKS.md` Fase 1 block under "Roteiro de segurança", `.env.example` (4 SSO vars), `docs/INFRASTRUCTURE.md` (Microsoft/Google app registration steps). Commit `docs: ADR 049 e TASKS da Fase 1 de segurança`.
+- [ ] `docs/adr/049-seguranca-fase1.md` (Context/Decision/Rationale/Consequences like ADR 048), `docs/TASKS.md` Fase 1 block under "Roteiro de segurança", `.env.example` (4 SSO vars), `docs/INFRASTRUCTURE.md` (Microsoft/Google app registration steps). Commit `docs: ADR 050 e TASKS da Fase 1 de segurança`.

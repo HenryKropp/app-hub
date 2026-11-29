@@ -1,4 +1,4 @@
--- Segurança Fase 1 (ADR 049): revisão de acessos a cada 3 meses.
+-- Segurança Fase 1 (ADR 050): revisão de acessos a cada 3 meses.
 -- A review lists every active person; each one gets "keep" or "remove"
 -- (remove = disable, which can be undone). Finishing needs all decisions.
 CREATE TABLE IF NOT EXISTS access_reviews (

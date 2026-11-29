@@ -1,4 +1,4 @@
--- Segurança Fase 1 (ADR 049): a 6-digit code by e-mail after the password,
+-- Segurança Fase 1 (ADR 050): a 6-digit code by e-mail after the password,
 -- asked once per browser. Only hashes are stored.
 CREATE TABLE IF NOT EXISTS login_challenges (
     id          TEXT PRIMARY KEY, -- sha256 of the challenge handed to the browser

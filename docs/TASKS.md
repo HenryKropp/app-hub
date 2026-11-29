@@ -63,7 +63,18 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] `--read-only` nas caixas: não testado (sem Podman nesta máquina); testar com os apps no ar antes de ligar.
   - [ ] Bibliotecas do site: sobra 1 falha alta (`undici`, via jsdom e o CLI do shadcn, que não vão para o navegador). Corrigir com versão maior do jsdom e passando o `shadcn` para `devDependencies`.
   - [ ] Testes que falham só no Windows (Podman falso, links simbólicos, tempo esgotado em 3 testes da Equipe): conferir no GitHub, que roda em Linux.
-- [ ] Fase 1: quem entra (Google/Microsoft, segundo fator, recuperar senha, sessão por empresa, lista de sessões, revisão de acessos). **Próximo**: o Henry pediu para vir logo depois da Fase 0 (2026-11-24).
+- [ ] Fase 1: quem entra. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase1-design.md`, plano `docs/superpowers/plans/2026-11-29-seguranca-fase1.md`, ADR 050, branch `seguranca-fase1` (2026-11-29). Código pronto e testado; **falta o merge e o deploy, só com o "pode" do Henry**.
+  - [x] Entrar com Microsoft ou Google (um cadastro da Ziv em cada; PKCE, state e nonce); a empresa liga o domínio dela, sem prova por DNS (quem liga primeiro fica com ele); domínios pessoais recusados.
+  - [x] "Exigir" a conta da empresa: senha, esqueci e número deixam de valer para o domínio e as sessões com senha caem; quem gerencia pessoas e quem é de fora do domínio continuam com senha.
+  - [x] Pessoa nova com o @ da empresa entra por convite (cargo e áreas já escolhidos) ou por pedido de entrada; identidade amarrada no primeiro login, com "soltar" pelo administrador.
+  - [x] Número de 6 dígitos por e-mail depois da senha, só em navegador novo e sem prazo; sem e-mail ligado, não é pedido (aviso no Admin).
+  - [x] Esqueci minha senha (link em todas as empresas do e-mail, mesma resposta sempre) e trocar a senha (derruba os outros aparelhos).
+  - [x] Aparelhos conectados (cada pessoa vê e encerra; administrador desconecta alguém de tudo sem desativar); trocar o cargo derruba as sessões.
+  - [x] Revisão de acessos a cada 3 meses (continua/remover, CSV para a TI, lembrete por e-mail).
+  - [ ] Henry: domínio próprio + Resend (sem isso, número por e-mail e "esqueci" ficam desligados em produção).
+  - [ ] Henry: registrar o app na Microsoft (Entra) e no Google Cloud e pôr as 4 chaves no `ziv.env` (passo a passo em `docs/INFRASTRUCTURE.md`). O Google só sai do modo de teste com domínio verificado.
+  - [ ] Deploy, com o "pode" do Henry.
+  - [ ] Para depois: criar empresa nova estando logado só com Microsoft/Google (hoje pede a senha atual; a saída é o cadastro na entrada principal); app autenticador (TOTP), SAML e SCIM só se um cliente pedir.
 - [ ] Fase 2: dados que saem (sites liberados por app com bloqueio, o que vai para a IA e painel de uso, LGPD).
 - [ ] Fase 3: onde os dados moram (servidor no Brasil → híbrido na nuvem do cliente → Ziv inteiro no cliente).
 - [ ] Fase 4: prova para a TI (documento de segurança, DPA com cláusulas da ANPD, anexo CMN 4.893, suboperadores, questionário, plano de incidentes, teste de invasão, ISO 27001).

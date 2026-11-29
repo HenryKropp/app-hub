@@ -1,4 +1,4 @@
--- Segurança Fase 1 (ADR 049): entrar com Microsoft ou Google.
+-- Segurança Fase 1 (ADR 050): entrar com Microsoft ou Google.
 -- sso_domains: the e-mail domains this company linked (first company to
 -- link a domain keeps it; the portal checks the other companies).
 CREATE TABLE IF NOT EXISTS sso_domains (
