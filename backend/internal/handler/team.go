@@ -211,7 +211,7 @@ func holdsAll(acc *access.Person, perms []string) bool {
 }
 
 func (h *Handler) setPersonRole(w http.ResponseWriter, r *http.Request) {
-	_, acc, ok := h.requirePerm(w, r, access.ManagePeople)
+	me, acc, ok := h.requirePerm(w, r, access.ManagePeople)
 	if !ok {
 		return
 	}
@@ -264,7 +264,22 @@ func (h *Handler) setPersonRole(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.q.SetPersonRole(r.Context(), sqlc.SetPersonRoleParams{ID: id, RoleID: next.ID}); err != nil {
+	// A new role ends the person's sessions (Fase 1): they sign in again under
+	// the new role. Changing one's own role keeps the current browser.
+	keep := ""
+	if id == me.ID {
+		keep = currentSessionToken(r)
+	}
+	err = h.q.InTx(r.Context(), func(q *sqlc.Queries) error {
+		if err := q.SetPersonRole(r.Context(), sqlc.SetPersonRoleParams{ID: id, RoleID: next.ID}); err != nil {
+			return err
+		}
+		if next.ID == p.RoleID {
+			return nil
+		}
+		return endPersonSessions(r.Context(), q, id, keep)
+	})
+	if err != nil {
 		internalError(w, "set role", err)
 		return
 	}

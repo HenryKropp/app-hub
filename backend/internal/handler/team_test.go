@@ -50,6 +50,11 @@ func TestRolesCRUD(t *testing.T) {
 	if code := admin.do("DELETE", "/api/roles/2", nil, nil); code != http.StatusConflict {
 		t.Fatalf("delete built-in = %d", code)
 	}
+	// A new role signs Ana out (Fase 1); she signs in again under it.
+	if loggedIn(ana) {
+		t.Fatal("ana kept her session after a role change")
+	}
+	loginAs(t, ana, "ana@exemplo.com")
 	var st struct {
 		Person personJSON `json:"person"`
 	}
@@ -152,6 +157,7 @@ func TestCannotGrantMoreThanOwn(t *testing.T) {
 	if code := admin.do("PUT", "/api/people/2", map[string]any{"role_id": r.ID}, nil); code != http.StatusOK {
 		t.Fatalf("give RH %d", code)
 	}
+	loginAs(t, ana, "ana@exemplo.com") // a new role ends her session
 	const msg = "Você não pode dar um cargo com mais permissões que o seu."
 	for _, id := range []string{"2", "3"} {
 		var out map[string]any
@@ -171,6 +177,7 @@ func TestCannotCreatePersonWithBiggerRole(t *testing.T) {
 	if code := admin.do("PUT", "/api/people/2", map[string]any{"role_id": r.ID}, nil); code != http.StatusOK {
 		t.Fatalf("give RH %d", code)
 	}
+	loginAs(t, ana, "ana@exemplo.com") // a new role ends her session
 	const msg = "Você não pode dar um cargo com mais permissões que o seu."
 	body := map[string]any{"name": "Caio", "email": "caio@exemplo.com", "password": "senha-forte-1", "role_id": 1}
 	var out map[string]any
@@ -196,6 +203,7 @@ func TestCannotChangeRoleOfBiggerPerson(t *testing.T) {
 	var r roleOut
 	admin.do("POST", "/api/roles", map[string]any{"name": "RH", "permissions": []string{"manage_people"}}, &r)
 	admin.do("PUT", "/api/people/2", map[string]any{"role_id": r.ID}, nil)
+	loginAs(t, ana, "ana@exemplo.com") // a new role ends her session
 	createPersonAs(t, admin, "Caio", "caio@exemplo.com", "admin") // id 4, another admin
 	const msg = "Você não pode mudar o cargo de quem tem mais permissões que você."
 	var out map[string]any

@@ -51,6 +51,9 @@ func (h *Handler) disablePerson(w http.ResponseWriter, r *http.Request) {
 		if err := q.DeletePersonSessions(r.Context(), p.ID); err != nil {
 			return err
 		}
+		if err := forgetBrowsers(r.Context(), q, p.ID); err != nil {
+			return err
+		}
 		if err := q.RevokePersonComputers(r.Context(), p.ID); err != nil {
 			return err
 		}

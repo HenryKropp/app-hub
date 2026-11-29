@@ -8,7 +8,26 @@ SELECT * FROM people WHERE email = $1;
 SELECT * FROM people WHERE id = $1;
 
 -- name: CreateSession :exec
-INSERT INTO sessions (token, person_id, expires_at) VALUES (encode(sha256(convert_to(sqlc.arg(token)::text,'UTF8')),'hex'), sqlc.arg(person_id), sqlc.arg(expires_at));
+INSERT INTO sessions (token, person_id, expires_at, ip, user_agent, method)
+VALUES (encode(sha256(convert_to(sqlc.arg(token)::text,'UTF8')),'hex'), sqlc.arg(person_id), sqlc.arg(expires_at), sqlc.arg(ip), sqlc.arg(user_agent), sqlc.arg(method));
+
+-- name: SetLastLogin :exec
+UPDATE people SET last_login_at = now() WHERE id = $1;
+
+-- name: ListPersonSessions :many
+-- Sessions that still work (same rules as GetSessionPerson), newest use first.
+SELECT id, ip, user_agent, method, created_at, last_used_at,
+       token = encode(sha256(convert_to(sqlc.arg(current_token)::text,'UTF8')),'hex') AS current
+FROM sessions
+WHERE person_id = sqlc.arg(person_id) AND expires_at > now() AND last_used_at > now() - interval '7 days'
+ORDER BY last_used_at DESC, id DESC;
+
+-- name: DeletePersonSession :execrows
+DELETE FROM sessions WHERE id = $1 AND person_id = $2;
+
+-- name: DeletePersonSessionsExcept :exec
+DELETE FROM sessions WHERE person_id = sqlc.arg(person_id)
+  AND token <> encode(sha256(convert_to(sqlc.arg(keep_token)::text,'UTF8')),'hex');
 
 -- name: GetSessionPerson :one
 SELECT p.* FROM sessions s

@@ -120,6 +120,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/setup", h.setup)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("POST /api/auth/logout", h.logout)
+	mux.HandleFunc("POST /api/auth/login/code", h.confirmLoginCode)
+	mux.HandleFunc("POST /api/auth/login/code/resend", h.resendLoginCode)
 	mux.HandleFunc("GET /api/onboarding", h.onboarding)
 	mux.HandleFunc("PUT /api/onboarding", h.updateOnboarding)
 	mux.HandleFunc("GET /api/shared/authorize", h.sharedAuthorize)
@@ -132,6 +134,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/people/{id}", h.setPersonRole)
 	mux.HandleFunc("POST /api/people/{id}/disable", h.disablePerson)
 	mux.HandleFunc("POST /api/people/{id}/enable", h.enablePerson)
+	mux.HandleFunc("POST /api/people/{id}/sessions/end", h.endPersonSessionsRoute)
+	mux.HandleFunc("GET /api/me/sessions", h.mySessions)
+	mux.HandleFunc("DELETE /api/me/sessions/{id}", h.endMySession)
+	mux.HandleFunc("POST /api/me/sessions/others/end", h.endMyOtherSessions)
 	mux.HandleFunc("GET /api/roles", h.listRoles)
 	mux.HandleFunc("POST /api/roles", h.createRole)
 	mux.HandleFunc("PUT /api/roles/{id}", h.updateRole)
@@ -333,16 +339,24 @@ func (h *Handler) currentPerson(w http.ResponseWriter, r *http.Request) (sqlc.Pe
 	return sqlc.Person{}, false
 }
 
-func (h *Handler) startSession(w http.ResponseWriter, r *http.Request, personID int64) error {
+// startSession opens a browser session. method says how the person proved
+// who they are (password, microsoft, google, invite, reset, setup, dev); it
+// shows in the connected-devices list.
+func (h *Handler) startSession(w http.ResponseWriter, r *http.Request, personID int64, method string) error {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return err
 	}
 	token := base64.RawURLEncoding.EncodeToString(buf)
 	expires := time.Now().Add(sessionTTL)
+	ip, ua := auditOrigin(r)
 	if err := h.q.CreateSession(r.Context(), sqlc.CreateSessionParams{
 		Token: token, PersonID: personID, ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
+		Ip: ip, UserAgent: ua, Method: method,
 	}); err != nil {
+		return err
+	}
+	if err := h.q.SetLastLogin(r.Context(), personID); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -360,7 +374,7 @@ func (h *Handler) authStatus(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "count people", err)
 		return
 	}
-	resp := map[string]any{"needs_setup": count == 0, "person": nil}
+	resp := map[string]any{"needs_setup": count == 0, "person": nil, "mail_enabled": h.mail != nil}
 	if id, ok := mcpPersonID(r.Context()); ok {
 		if p, err := h.q.GetPerson(r.Context(), id); err == nil {
 			if out, err := h.personOut(r.Context(), p); err == nil {
@@ -453,7 +467,7 @@ func (h *Handler) setup(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "create person", err)
 		return
 	}
-	if err := h.startSession(w, r, p.ID); err != nil {
+	if err := h.startSession(w, r, p.ID, "setup"); err != nil {
 		internalError(w, "session", err)
 		return
 	}
@@ -480,16 +494,12 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "E-mail ou senha não conferem.")
 		return
 	}
-	if err := h.startSession(w, r, p.ID); err != nil {
-		internalError(w, "session", err)
+	// Second step (Fase 1): a browser never confirmed gets a code by e-mail.
+	if h.mail != nil && !h.knownBrowser(w, r, p.ID) {
+		h.askLoginCode(w, r, p)
 		return
 	}
-	out, err := h.personOut(r.Context(), p)
-	if err != nil {
-		internalError(w, "person", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
+	h.finishLogin(w, r, p, "password")
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
@@ -516,7 +526,7 @@ func (h *Handler) devLogin(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "dev person", err)
 		return
 	}
-	if err := h.startSession(w, r, p.ID); err != nil {
+	if err := h.startSession(w, r, p.ID, "dev"); err != nil {
 		internalError(w, "session", err)
 		return
 	}

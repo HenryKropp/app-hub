@@ -25,7 +25,7 @@ func (q *Queries) CountPeople(ctx context.Context) (int64, error) {
 const createPerson = `-- name: CreatePerson :one
 INSERT INTO people (name, email, password_hash, role_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, name, email, password_hash, created_at, role_id, disabled_at
+RETURNING id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at
 `
 
 type CreatePersonParams struct {
@@ -51,23 +51,52 @@ func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Per
 		&i.CreatedAt,
 		&i.RoleID,
 		&i.DisabledAt,
+		&i.LastLoginAt,
 	)
 	return i, err
 }
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (token, person_id, expires_at) VALUES (encode(sha256(convert_to($1::text,'UTF8')),'hex'), $2, $3)
+INSERT INTO sessions (token, person_id, expires_at, ip, user_agent, method)
+VALUES (encode(sha256(convert_to($1::text,'UTF8')),'hex'), $2, $3, $4, $5, $6)
 `
 
 type CreateSessionParams struct {
 	Token     string             `json:"token"`
 	PersonID  int64              `json:"person_id"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	Ip        string             `json:"ip"`
+	UserAgent string             `json:"user_agent"`
+	Method    string             `json:"method"`
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
-	_, err := q.db.Exec(ctx, createSession, arg.Token, arg.PersonID, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, createSession,
+		arg.Token,
+		arg.PersonID,
+		arg.ExpiresAt,
+		arg.Ip,
+		arg.UserAgent,
+		arg.Method,
+	)
 	return err
+}
+
+const deletePersonSession = `-- name: DeletePersonSession :execrows
+DELETE FROM sessions WHERE id = $1 AND person_id = $2
+`
+
+type DeletePersonSessionParams struct {
+	ID       int64 `json:"id"`
+	PersonID int64 `json:"person_id"`
+}
+
+func (q *Queries) DeletePersonSession(ctx context.Context, arg DeletePersonSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePersonSession, arg.ID, arg.PersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePersonSessions = `-- name: DeletePersonSessions :exec
@@ -76,6 +105,21 @@ DELETE FROM sessions WHERE person_id = $1
 
 func (q *Queries) DeletePersonSessions(ctx context.Context, personID int64) error {
 	_, err := q.db.Exec(ctx, deletePersonSessions, personID)
+	return err
+}
+
+const deletePersonSessionsExcept = `-- name: DeletePersonSessionsExcept :exec
+DELETE FROM sessions WHERE person_id = $1
+  AND token <> encode(sha256(convert_to($2::text,'UTF8')),'hex')
+`
+
+type DeletePersonSessionsExceptParams struct {
+	PersonID  int64  `json:"person_id"`
+	KeepToken string `json:"keep_token"`
+}
+
+func (q *Queries) DeletePersonSessionsExcept(ctx context.Context, arg DeletePersonSessionsExceptParams) error {
+	_, err := q.db.Exec(ctx, deletePersonSessionsExcept, arg.PersonID, arg.KeepToken)
 	return err
 }
 
@@ -89,7 +133,7 @@ func (q *Queries) DeleteSession(ctx context.Context, token string) error {
 }
 
 const getPerson = `-- name: GetPerson :one
-SELECT id, name, email, password_hash, created_at, role_id, disabled_at FROM people WHERE id = $1
+SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at FROM people WHERE id = $1
 `
 
 func (q *Queries) GetPerson(ctx context.Context, id int64) (Person, error) {
@@ -103,12 +147,13 @@ func (q *Queries) GetPerson(ctx context.Context, id int64) (Person, error) {
 		&i.CreatedAt,
 		&i.RoleID,
 		&i.DisabledAt,
+		&i.LastLoginAt,
 	)
 	return i, err
 }
 
 const getPersonByEmail = `-- name: GetPersonByEmail :one
-SELECT id, name, email, password_hash, created_at, role_id, disabled_at FROM people WHERE email = $1
+SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at FROM people WHERE email = $1
 `
 
 func (q *Queries) GetPersonByEmail(ctx context.Context, email string) (Person, error) {
@@ -122,12 +167,13 @@ func (q *Queries) GetPersonByEmail(ctx context.Context, email string) (Person, e
 		&i.CreatedAt,
 		&i.RoleID,
 		&i.DisabledAt,
+		&i.LastLoginAt,
 	)
 	return i, err
 }
 
 const getSessionPerson = `-- name: GetSessionPerson :one
-SELECT p.id, p.name, p.email, p.password_hash, p.created_at, p.role_id, p.disabled_at FROM sessions s
+SELECT p.id, p.name, p.email, p.password_hash, p.created_at, p.role_id, p.disabled_at, p.last_login_at FROM sessions s
 JOIN people p ON p.id = s.person_id
 WHERE s.token = encode(sha256(convert_to($1::text,'UTF8')),'hex') AND s.expires_at > now()
   AND s.last_used_at > now() - interval '7 days' AND p.disabled_at IS NULL
@@ -144,6 +190,7 @@ func (q *Queries) GetSessionPerson(ctx context.Context, token string) (Person, e
 		&i.CreatedAt,
 		&i.RoleID,
 		&i.DisabledAt,
+		&i.LastLoginAt,
 	)
 	return i, err
 }
@@ -196,6 +243,67 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 	return items, nil
 }
 
+const listPersonSessions = `-- name: ListPersonSessions :many
+SELECT id, ip, user_agent, method, created_at, last_used_at,
+       token = encode(sha256(convert_to($1::text,'UTF8')),'hex') AS current
+FROM sessions
+WHERE person_id = $2 AND expires_at > now() AND last_used_at > now() - interval '7 days'
+ORDER BY last_used_at DESC, id DESC
+`
+
+type ListPersonSessionsParams struct {
+	CurrentToken string `json:"current_token"`
+	PersonID     int64  `json:"person_id"`
+}
+
+type ListPersonSessionsRow struct {
+	ID         int64              `json:"id"`
+	Ip         string             `json:"ip"`
+	UserAgent  string             `json:"user_agent"`
+	Method     string             `json:"method"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	Current    bool               `json:"current"`
+}
+
+// Sessions that still work (same rules as GetSessionPerson), newest use first.
+func (q *Queries) ListPersonSessions(ctx context.Context, arg ListPersonSessionsParams) ([]ListPersonSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listPersonSessions, arg.CurrentToken, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPersonSessionsRow
+	for rows.Next() {
+		var i ListPersonSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ip,
+			&i.UserAgent,
+			&i.Method,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.Current,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setLastLogin = `-- name: SetLastLogin :exec
+UPDATE people SET last_login_at = now() WHERE id = $1
+`
+
+func (q *Queries) SetLastLogin(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, setLastLogin, id)
+	return err
+}
+
 const setPersonDisabled = `-- name: SetPersonDisabled :execrows
 UPDATE people SET disabled_at = CASE WHEN $1::boolean THEN COALESCE(disabled_at, now()) END
 WHERE id = $2
@@ -243,7 +351,7 @@ const upsertDevPerson = `-- name: UpsertDevPerson :one
 INSERT INTO people (name, email, password_hash, role_id)
 VALUES ($1, $2, '', (SELECT id FROM roles WHERE key = 'admin'))
 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-RETURNING id, name, email, password_hash, created_at, role_id, disabled_at
+RETURNING id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at
 `
 
 type UpsertDevPersonParams struct {
@@ -262,6 +370,7 @@ func (q *Queries) UpsertDevPerson(ctx context.Context, arg UpsertDevPersonParams
 		&i.CreatedAt,
 		&i.RoleID,
 		&i.DisabledAt,
+		&i.LastLoginAt,
 	)
 	return i, err
 }

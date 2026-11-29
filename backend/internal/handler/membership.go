@@ -350,7 +350,7 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	sessionHandler := &Handler{q: h.q.WithTx(tx), cfg: h.cfg, workspace: h.workspace}
 	// Buffer Set-Cookie until commit succeeds, so rollback cannot log anyone in.
 	headers := &sessionHeaders{header: make(http.Header)}
-	if err = sessionHandler.startSession(headers, r, person.ID); err != nil {
+	if err = sessionHandler.startSession(headers, r, person.ID, "invite"); err != nil {
 		internalError(w, "start invited session", err)
 		return
 	}

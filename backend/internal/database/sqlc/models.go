@@ -369,6 +369,17 @@ type HubSetting struct {
 	CompanyName string `json:"company_name"`
 }
 
+type LoginChallenge struct {
+	ID         string             `json:"id"`
+	PersonID   int64              `json:"person_id"`
+	CodeHash   string             `json:"code_hash"`
+	WrongTries int32              `json:"wrong_tries"`
+	Sends      int32              `json:"sends"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	UsedAt     pgtype.Timestamptz `json:"used_at"`
+}
+
 type McpAuthRequest struct {
 	ID            string             `json:"id"`
 	ClientID      pgtype.Text        `json:"client_id"`
@@ -473,6 +484,7 @@ type Person struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	RoleID       int64              `json:"role_id"`
 	DisabledAt   pgtype.Timestamptz `json:"disabled_at"`
+	LastLoginAt  pgtype.Timestamptz `json:"last_login_at"`
 }
 
 type Role struct {
@@ -583,6 +595,10 @@ type Session struct {
 	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	ID         int64              `json:"id"`
+	Ip         string             `json:"ip"`
+	UserAgent  string             `json:"user_agent"`
+	Method     string             `json:"method"`
 }
 
 type SharedApp struct {
@@ -646,4 +662,12 @@ type SharedUsage struct {
 	At       pgtype.Timestamptz `json:"at"`
 	MemBytes int64              `json:"mem_bytes"`
 	CpuPct   float32            `json:"cpu_pct"`
+}
+
+type TrustedBrowser struct {
+	Token      string             `json:"token"`
+	PersonID   int64              `json:"person_id"`
+	UserAgent  string             `json:"user_agent"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
 }
