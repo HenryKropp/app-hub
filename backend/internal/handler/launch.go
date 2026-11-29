@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -127,7 +128,10 @@ func (h *Handler) launchRun(ctx context.Context, req launchRequest) (sqlc.Run, *
 	unlock := h.lockApp(a.ID)
 	defer unlock()
 	v, _, readable, err := h.checkVersionLocked(ctx, a)
-	if err != nil {
+	var forbidden errForbiddenSites
+	if errors.As(err, &forbidden) {
+		return sqlc.Run{}, refuse(422, "site_proibido", forbidden.Error()), nil
+	} else if err != nil {
 		slog.Error("version check", "app", a.ID, "err", err)
 	}
 	// A scan may have discovered changed code. Recheck the reviewed version while

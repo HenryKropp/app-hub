@@ -118,6 +118,13 @@ func (h *Handler) checkVersionLocked(ctx context.Context, a sqlc.App) (sqlc.AppV
 	if origin == "folder" {
 		tested = pgtype.Bool{Bool: false, Valid: true}
 	}
+	// Code that uses a forbidden site is not recorded as a version.
+	if sites, err := h.forbiddenSites(ctx, riskOfFolder(a.FolderPath, m)); err != nil {
+		return latest, stored, false, err
+	} else if len(sites) > 0 {
+		slog.Warn("version check: forbidden site in folder", "app", a.ID, "sites", sites)
+		return latest, stored, false, errForbiddenSites{Sites: sites}
+	}
 	v, err := h.insertVersion(ctx, a, stored, snap, contents, origin, pgtype.Int4{}, pgtype.Int8{Int64: a.OwnerID, Valid: true}, true, "manual", "", tested)
 	if err != nil {
 		return v, snap, true, err

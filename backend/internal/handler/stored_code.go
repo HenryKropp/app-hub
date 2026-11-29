@@ -71,6 +71,10 @@ func (h *Handler) checkSentFiles(w http.ResponseWriter, r *http.Request, m manif
 		}
 		decoded[name] = data
 	}
+	// A site the company forbade, in the code or the ficha, stops it here.
+	if h.refuseForbidden(w, r.Context(), risk.Of(m, decoded)) {
+		return nil, false
+	}
 	// Scan every file before any filesystem or database persistence. Only where
 	// each probable secret sits leaves this handler (file, line, variable name),
 	// so the person can fix it; values and source text never do. Confirmation
