@@ -165,7 +165,7 @@ type fichaUpdate struct {
 	Runtime    *manifest.Runtime  `json:"runtime"`    // scripts only; ignored for web
 	Keys       *[]manifest.Key    `json:"keys"`       // scripts only: the vault's key names
 	Teste      *manifest.Teste    `json:"teste"`      // the version's test plan (Etapa 2)
-	Sites      *[]string          `json:"sites"`      // sites the app talks to (ADR 049)
+	Sites      *[]string          `json:"sites"`      // sites the app talks to (ADR 051)
 }
 
 // applyFicha returns m with f's set fields; nil fields keep m's value.

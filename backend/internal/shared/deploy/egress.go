@@ -1,6 +1,6 @@
 package deploy
 
-// Apps acessando fora (ADR 049): the porteiro's rules for each app network,
+// Apps acessando fora (ADR 051): the porteiro's rules for each app network,
 // the box's way out through it, and its log read back into app_site_use.
 
 import (

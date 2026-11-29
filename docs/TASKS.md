@@ -62,6 +62,18 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] Testes que falham só no Windows (Podman falso, links simbólicos, tempo esgotado em 3 testes da Equipe): conferir no GitHub, que roda em Linux.
 - [ ] Fase 1: quem entra (Google/Microsoft, segundo fator, recuperar senha, sessão por empresa, lista de sessões, revisão de acessos). **Próximo**: o Henry pediu para vir logo depois da Fase 0 (2026-11-24).
 - [ ] Fase 2: dados que saem (sites liberados por app com bloqueio, o que vai para a IA e painel de uso, LGPD).
+  - [x] Apps acessando fora: desenho `docs/superpowers/specs/2026-11-29-apps-acessando-fora-design.md`, ADR 051, branch `seguranca-fase2-saida` (2026-11-29). **Construída e testada, sem deploy.**
+    - [x] Ficha declara `sites`; risco junta código, ficha e bibliotecas conhecidas; aprovação humana libera os sites da versão.
+    - [x] Lista de sites proibidos da empresa; versão com site proibido é recusada por qualquer caminho (`site_proibido`).
+    - [x] Trava "Bloquear sites fora da lista": desligada nas empresas que já usam o Ziv, ligada nas novas; ligar reinicia as caixas.
+    - [x] Porteiro no servidor (`cmd/porteiro`): proxy, repasse do Postgres, entrada das telas, recusa endereço interno; anotação em `app_site_use`.
+    - [x] Teste de versão em rede própria; a TI escolhe se site novo espera ou passa anotado.
+    - [x] Agente anota os sites no PC e barra os proibidos; encadeia no proxy da empresa; PAC não anota.
+    - [x] Telas: "Sites que este app usa", Admin → Sites, sites no pedido de aprovação.
+    - [ ] Juntar com Fase 0 e Fase 1 e subir `agentproto.Version` (hoje 0.4.0).
+    - [ ] Com o "pode" do Henry: deploy e lista da VM e dos PCs (`docs/superpowers/specs/2026-11-29-apps-acessando-fora-vm.md`), inclusive PC atrás de proxy de empresa.
+  - [ ] O que vai para a IA e painel de uso.
+  - [ ] LGPD.
 - [ ] Fase 3: onde os dados moram (servidor no Brasil → híbrido na nuvem do cliente → Ziv inteiro no cliente).
 - [ ] Fase 4: prova para a TI (documento de segurança, DPA com cláusulas da ANPD, anexo CMN 4.893, suboperadores, questionário, plano de incidentes, teste de invasão, ISO 27001).
 

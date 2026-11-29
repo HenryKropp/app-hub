@@ -6,7 +6,7 @@ import (
 )
 
 // librarySites: libraries that reach a site without its address in the
-// app's code. Their import counts as if the address were written (ADR 049).
+// app's code. Their import counts as if the address were written (ADR 051).
 var librarySites = map[string][]string{
 	"openai":            {"api.openai.com"},
 	"anthropic":         {"api.anthropic.com"},

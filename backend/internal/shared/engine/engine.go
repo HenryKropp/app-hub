@@ -104,7 +104,7 @@ var ErrUnavailable = errors.New("o servidor de apps não está disponível")
 // ErrPorteiro: the box every app's internet goes through is not running.
 var ErrPorteiro = errors.New("O porteiro de saída do servidor não está funcionando; com a trava de sites ligada o app não liga.")
 
-// The porteiro (ADR 049) and the labels it reads on app boxes.
+// The porteiro (ADR 051) and the labels it reads on app boxes.
 const (
 	PorteiroName = "ziv-porteiro"
 	InfraLabel   = "ziv.infra"   // =porteiro on the porteiro box (never Label)

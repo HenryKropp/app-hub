@@ -85,7 +85,7 @@ type Manifest struct {
 	Backup          *PersonRef  `yaml:"backup,omitempty" json:"backup"`
 	Tags            []string    `yaml:"tags,omitempty" json:"tags"`
 	DependsOn       []string    `yaml:"depends_on,omitempty" json:"depends_on"`
-	// Sites the app talks to (ADR 049): exact hosts or "*.domain". They join
+	// Sites the app talks to (ADR 051): exact hosts or "*.domain". They join
 	// the version's risk, so a new one goes through approval.
 	Sites []string `yaml:"sites,omitempty" json:"sites,omitempty"`
 	Build           *Build      `yaml:"build,omitempty" json:"build"`
