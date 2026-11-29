@@ -318,7 +318,13 @@ Cada item tem teste automático.
 
 ## Minhas decisões (para o Henry conferir)
 
-- Um domínio pertence a uma empresa só.
+- Um domínio pertence a uma empresa só. Quem liga primeiro fica com ele, e o
+  Henry solta à mão em caso de disputa.
+- A exigência de SSO vale só na empresa dona do domínio.
+- Quem só tem SSO e não é obrigado a usá-lo pode criar senha pelo "esqueci".
+- Ligar "exigir" e "soltar identidade" derrubam as sessões afetadas.
+- O convite e a aprovação de pedido escolhem também a área.
+- O convite e o aviso de aprovação vão por e-mail quando houver Resend.
 - Microsoft: e-mail pelo `preferred_username` só com o `tid` do domínio
   ligado.
 - Identidade amarrada no primeiro SSO, com "soltar" pelo administrador.
