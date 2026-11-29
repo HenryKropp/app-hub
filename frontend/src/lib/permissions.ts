@@ -33,3 +33,5 @@ export const canSeeServer = (p: Person | null | undefined) => has(p, "manage_ser
 export const permLabel = (key: string) => PERMISSIONS.find((x) => x.key === key)?.label ?? GRANTS.find((x) => x.key === key)?.label ?? key
 /** Leaders, TI approvers and admins decide approvals (ADR 046). */
 export const mayApprove = (p: Person | null | undefined) => (p?.leads.length ?? 0) > 0 || has(p, "approve_it") || has(p, "manage_roles")
+/** Admins, and TI approvers while TI approval is on, free and forbid sites (ADR 051). */
+export const maySites = (p: Person | null | undefined, itOn: boolean) => has(p, "manage_roles") || (itOn && has(p, "approve_it"))

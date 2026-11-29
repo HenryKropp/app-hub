@@ -463,3 +463,40 @@ func (h *Handler) recordPCSites(ctx context.Context, appID, runID int64, sites [
 		slog.Warn("record pc sites", "app", appID, "err", err)
 	}
 }
+
+// requestSites fills a request's sites: every site in the version, and, while
+// it is open, the sites the app reached in 30 days that are neither liberated,
+// forbidden nor in this request.
+func (h *Handler) requestSites(ctx context.Context, req sqlc.ApprovalRequest, out *requestJSON) error {
+	var rs risk.Set
+	_ = json.Unmarshal(nonEmptyJSON(req.Risk), &rs)
+	for _, d := range rs.Domains {
+		if egress.ValidEntry(d) && !containsStr(out.Sites, d) {
+			out.Sites = append(out.Sites, d)
+		}
+	}
+	sort.Strings(out.Sites)
+	if req.Status != "open" {
+		return nil
+	}
+	allowed, err := h.q.GetAppAllowedSites(ctx, req.AppID.Int64)
+	if err != nil {
+		return err
+	}
+	_, forbidden, err := h.forbiddenList(ctx)
+	if err != nil {
+		return err
+	}
+	use, err := h.q.ListAppSiteUse(ctx, sqlc.ListAppSiteUseParams{AppID: req.AppID.Int64, Since: sinceDays(siteUseDays)})
+	if err != nil {
+		return err
+	}
+	rules := egress.Rules{Allowed: append(append([]string{}, allowed...), out.Sites...), Forbidden: forbidden, Block: true}
+	for _, u := range use {
+		if rules.Decide(u.Host) == egress.NotListed && !containsStr(out.SitesInUse, u.Host) {
+			out.SitesInUse = append(out.SitesInUse, u.Host)
+		}
+	}
+	sort.Strings(out.SitesInUse)
+	return nil
+}

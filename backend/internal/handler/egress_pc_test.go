@@ -81,3 +81,25 @@ func TestRunResultRecordsPCSites(t *testing.T) {
 		t.Fatalf("status %q %v", status, err)
 	}
 }
+
+// A request shows every site the version uses, and the sites the app already
+// reached that no one decided on yet (ADR 051).
+func TestRequestShowsSites(t *testing.T) {
+	_, _, ana, _, leo := govTeam(t)
+	id := importFiles(t, ana, map[string]string{"main.py": "import requests\nrequests.get('https://api.x.com/v1')\n"})
+	exec(t, `INSERT INTO app_site_use (app_id, host, port, origin, day, decision, connections, first_at, last_at)
+		VALUES ($1, 'usado.com', 443, 'pc', current_date, 'passou', 1, now(), now()),
+		       ($1, 'api.x.com', 443, 'pc', current_date, 'passou', 1, now(), now())`, id)
+	var got []struct {
+		ItemID     int64    `json:"item_id"`
+		Sites      []string `json:"sites"`
+		SitesInUse []string `json:"sites_in_use"`
+	}
+	if code := leo.do("GET", "/api/approvals", nil, &got); code != http.StatusOK || len(got) != 1 {
+		t.Fatalf("approvals %d %+v", code, got)
+	}
+	r := got[0]
+	if r.ItemID != id || !slices.Equal(r.Sites, []string{"api.x.com"}) || !slices.Equal(r.SitesInUse, []string{"usado.com"}) {
+		t.Fatalf("%+v", r)
+	}
+}

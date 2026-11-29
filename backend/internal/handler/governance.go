@@ -529,6 +529,8 @@ type requestJSON struct {
 	AreaID      int64      `json:"area_id"`
 	Reason      string     `json:"reason"`
 	RiskAdded   []string   `json:"risk_added"`
+	Sites       []string   `json:"sites"`        // every site the version uses (ADR 051)
+	SitesInUse  []string   `json:"sites_in_use"` // open requests: sites the app reached that no one decided on
 	Channel     string     `json:"channel"`
 	Tested      bool       `json:"tested"`
 	Status      string     `json:"status"`
@@ -541,7 +543,8 @@ type requestJSON struct {
 
 func (h *Handler) requestView(ctx context.Context, req sqlc.ApprovalRequest) (requestJSON, error) {
 	out := requestJSON{ID: req.ID, Kind: req.ItemKind, Reason: req.Reason, Channel: req.Channel, Tested: req.Tested,
-		Status: req.Status, CreatedAt: req.CreatedAt.Time, RiskAdded: []string{}, Steps: []stepJSON{}, MySteps: []string{}}
+		Status: req.Status, CreatedAt: req.CreatedAt.Time, RiskAdded: []string{}, Steps: []stepJSON{}, MySteps: []string{},
+		Sites: []string{}, SitesInUse: []string{}}
 	_ = json.Unmarshal(req.RiskAdded, &out.RiskAdded)
 	if req.ItemKind == "app" {
 		a, err := h.q.GetApp(ctx, req.AppID.Int64)
@@ -549,6 +552,9 @@ func (h *Handler) requestView(ctx context.Context, req sqlc.ApprovalRequest) (re
 			return out, err
 		}
 		out.ItemID, out.ItemName = a.ID, a.Name
+		if err := h.requestSites(ctx, req, &out); err != nil {
+			return out, err
+		}
 	} else {
 		a, err := h.q.GetArtifact(ctx, req.ArtifactID.Int64)
 		if err != nil {
