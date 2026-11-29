@@ -76,6 +76,9 @@ func AppNetwork(key string, appID int64) string {
 	return NetworkPrefix + key + "-" + strconv.FormatInt(appID, 10)
 }
 
+// AppTestNetwork is the network of an app's test box (a draft being tried).
+func AppTestNetwork(key string, appID int64) string { return AppNetwork(key, appID) + "-teste" }
+
 // LegacyAppNetworks are the networks older versions gave the app.
 func LegacyAppNetworks(appID int64) []string {
 	out := make([]string, 0, len(LegacyNetworkPrefixes))
@@ -90,7 +93,7 @@ var networkRe = func() *regexp.Regexp {
 	for _, p := range LegacyNetworkPrefixes {
 		alts = append(alts, regexp.QuoteMeta(p))
 	}
-	return regexp.MustCompile(`^((` + strings.Join(alts, "|") + `)|` + regexp.QuoteMeta(NetworkPrefix) + `w[0-9a-f]{11}-)[0-9]+$`)
+	return regexp.MustCompile(`^((` + strings.Join(alts, "|") + `)|` + regexp.QuoteMeta(NetworkPrefix) + `w[0-9a-f]{11}-)[0-9]+(-teste)?$`)
 }()
 
 // HubNetwork reports whether a network name is one Ziv (or Kova, or the App Hub) creates.

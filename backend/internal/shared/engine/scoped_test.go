@@ -123,3 +123,12 @@ func TestCompanyNetworkNames(t *testing.T) {
 		t.Fatal("WorkspaceOf")
 	}
 }
+
+func TestAppTestNetwork(t *testing.T) {
+	if AppTestNetwork("", 5) != "ziv-apps-5-teste" || AppTestNetwork("w0123456789a", 5) != "ziv-apps-w0123456789a-5-teste" {
+		t.Fatal(AppTestNetwork("w0123456789a", 5))
+	}
+	if !HubNetwork("ziv-apps-5-teste") || !HubNetwork("ziv-apps-w0123456789a-5-teste") || HubNetwork("ziv-apps-5-outro") {
+		t.Fatal("HubNetwork must accept the test suffix only")
+	}
+}
