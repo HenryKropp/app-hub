@@ -173,7 +173,7 @@ func (p *Portal) attach(e *entry) {
 	h := handler.New(sqlc.New(e.pool), cfg)
 	h.SetCredentialKeys(p.credentialKeys)
 	h.SetMail(mail.FromConfig(cfg.ResendAPIKey, cfg.MailFrom, cfg.DevMode))
-	opts := handler.WorkspaceOptions{Slug: e.slug, Name: e.name, BasePath: base, Create: p.create, FindLogins: p.findLogins}
+	opts := handler.WorkspaceOptions{Slug: e.slug, Name: e.name, BasePath: base, Create: p.create, FindLogins: p.findLogins, ForgotPassword: p.forgotPassword}
 	slug := e.slug
 	opts.SharedEnabled = func(ctx context.Context) bool { return p.SharedEnabled(ctx, slug) }
 	if e.slug == "principal" {
@@ -470,6 +470,42 @@ func (p *Portal) findLogins(ctx context.Context, email, password string) ([]hand
 		}
 		return out[i].Slug < out[j].Slug
 	})
+	return out, nil
+}
+
+// forgotPassword issues a reset link in every ready company (the principal
+// included) where the e-mail has an account, sorted by company name. A
+// company that fails is logged and skipped, so one broken company does not
+// stop the others' links.
+func (p *Portal) forgotPassword(ctx context.Context, email string) ([]handler.ResetLink, error) {
+	rows, err := p.root.Query(ctx, `SELECT slug FROM public.workspace_registry WHERE ready=TRUE ORDER BY name, slug`)
+	if err != nil {
+		return nil, err
+	}
+	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var out []handler.ResetLink
+	for _, slug := range slugs {
+		p.mu.RLock()
+		e := p.entries[slug]
+		p.mu.RUnlock()
+		if e == nil {
+			if e = p.load(ctx, slug); e == nil {
+				slog.Warn("forgot password: company not loaded", "slug", slug)
+				continue
+			}
+		}
+		link, ok, err := e.h.IssuePasswordReset(ctx, email)
+		if err != nil {
+			slog.Warn("forgot password: company failed", "slug", slug, "err", err)
+			continue
+		}
+		if ok {
+			out = append(out, handler.ResetLink{CompanyName: e.name, URL: link})
+		}
+	}
 	return out, nil
 }
 

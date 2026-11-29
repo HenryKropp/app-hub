@@ -26,6 +26,9 @@ type WorkspaceOptions struct {
 	// FindLogins lists the companies (other than the main one) where this
 	// e-mail and password sign in. The e-mail arrives normalized.
 	FindLogins func(ctx context.Context, email, password string) ([]LoginMatch, error)
+	// ForgotPassword issues a reset link in every company (the main one
+	// included) where this e-mail has an account. The e-mail arrives normalized.
+	ForgotPassword func(ctx context.Context, email string) ([]ResetLink, error)
 	// SharedEnabled says whether this company may run screen apps (always
 	// true for the principal company). nil means on.
 	SharedEnabled func(context.Context) bool

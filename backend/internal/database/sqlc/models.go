@@ -476,6 +476,14 @@ type Pairing struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
+type PasswordReset struct {
+	Token     string             `json:"token"`
+	PersonID  int64              `json:"person_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	UsedAt    pgtype.Timestamptz `json:"used_at"`
+}
+
 type Person struct {
 	ID           int64              `json:"id"`
 	Name         string             `json:"name"`

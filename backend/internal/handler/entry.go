@@ -52,6 +52,7 @@ func slugFromName(name string) string {
 func (h *Handler) registerEntry(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/entry/companies", h.registerCompany)
 	mux.HandleFunc("POST /api/entry/login", h.findLogins)
+	mux.HandleFunc("POST /api/entry/password/forgot", h.entryForgotPassword)
 	mux.HandleFunc("GET /api/entry/company", h.workspaceInfo)
 	mux.HandleFunc("POST /api/entry/requests", h.requestMembership)
 	mux.HandleFunc("POST /api/entry/invitations/preview", h.previewInvitation)
