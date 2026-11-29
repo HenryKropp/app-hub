@@ -146,6 +146,33 @@ func (h *Handler) registerSSODomains(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/security/sso/domains/{domain}", h.ssoUnlink)
 }
 
+// configuredSSOProviders are the names of the providers with keys, sorted
+// (never nil, so the site always gets a list).
+func (h *Handler) configuredSSOProviders() []string {
+	providers := make([]string, 0, len(h.ssoProviders))
+	for name, p := range h.ssoProviders {
+		if p != nil {
+			providers = append(providers, name)
+		}
+	}
+	slices.Sort(providers)
+	return providers
+}
+
+// inviteSSO is the provider this company linked for the e-mail's domain
+// (when that provider has keys here) and whether the domain is required.
+func (h *Handler) inviteSSO(ctx context.Context, email string) (provider string, required bool) {
+	at := strings.LastIndexByte(email, '@')
+	if at < 0 {
+		return "", false
+	}
+	d, ok, err := h.LinkedDomain(ctx, strings.ToLower(email[at+1:]))
+	if err != nil || !ok || h.ssoProviders[d.Provider] == nil {
+		return "", false
+	}
+	return d.Provider, d.Required
+}
+
 type ssoDomainOut struct {
 	Domain   string    `json:"domain"`
 	Provider string    `json:"provider"`
@@ -157,13 +184,7 @@ func (h *Handler) ssoSettings(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := h.requirePerm(w, r, access.ManagePeople); !ok {
 		return
 	}
-	providers := make([]string, 0, len(h.ssoProviders))
-	for name, p := range h.ssoProviders {
-		if p != nil {
-			providers = append(providers, name)
-		}
-	}
-	slices.Sort(providers)
+	providers := h.configuredSSOProviders()
 	rows, err := h.q.ListSSODomains(r.Context())
 	if err != nil {
 		internalError(w, "list sso domains", err)

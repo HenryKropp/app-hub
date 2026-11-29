@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { api, ApiError, backupDownloadUrl, fileUrl, openSharedUrl, OFFLINE, workspaceBasePath, workspaceUrl } from "./api"
+import { accessReviewExportUrl, api, ApiError, backupDownloadUrl, fileUrl, needsCode, openSharedUrl, OFFLINE, workspaceBasePath, workspaceUrl } from "./api"
 import { manifest as manifestFixture } from "@/test/fixtures"
 
 afterEach(() => vi.unstubAllGlobals())
@@ -165,4 +165,73 @@ test("trusted script registration posts its manifest and relative file map", asy
     credentials: "same-origin",
     body: JSON.stringify({ manifest, files }),
   }))
+})
+
+test("login answers either the person or the code step", async () => {
+  const original = window.location.pathname
+  try {
+    window.history.replaceState({}, "", "/w/atelier/entrar")
+    const step = { needs_code: true, challenge: "abc", email_hint: "h***@exemplo.com" }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(step), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1, name: "Henry" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal("fetch", fetchMock)
+    const first = await api.login({ email: "henry@exemplo.com", password: "senha-forte-1" })
+    expect(needsCode(first)).toBe(true)
+    expect(first).toEqual(step)
+    await api.confirmLoginCode({ challenge: "abc", code: "123456" })
+    await api.resendLoginCode("abc")
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/w/atelier/api/auth/login/code", expect.objectContaining({ method: "POST", body: JSON.stringify({ challenge: "abc", code: "123456" }) }))
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "/w/atelier/api/auth/login/code/resend", expect.objectContaining({ method: "POST", body: JSON.stringify({ challenge: "abc" }) }))
+  } finally {
+    window.history.replaceState({}, "", original)
+  }
+})
+
+test("the code step can be answered in another company (main entry)", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 1 }), { status: 200 }))
+  vi.stubGlobal("fetch", fetchMock)
+  await api.confirmLoginCode({ challenge: "abc", code: "123456" }, "/w/filial")
+  expect(fetchMock).toHaveBeenCalledWith("/w/filial/api/auth/login/code", expect.anything())
+})
+
+test("forgot password goes to the main entry or to the company", async () => {
+  const original = window.location.pathname
+  try {
+    window.history.replaceState({}, "", "/w/atelier/entrar")
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ message: "ok" }), { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    await api.forgotPassword("ana@exemplo.com", "company")
+    await api.forgotPassword("ana@exemplo.com", "entry")
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/w/atelier/api/auth/password/forgot", expect.objectContaining({ body: JSON.stringify({ email: "ana@exemplo.com" }) }))
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/entry/password/forgot", expect.anything())
+  } finally {
+    window.history.replaceState({}, "", original)
+  }
+})
+
+test("devices, SSO and access review use their routes", async () => {
+  const fetchMock = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }))
+  vi.stubGlobal("fetch", fetchMock)
+  await api.changePassword({ current: "a", password: "b" })
+  await api.endMySession(4)
+  await api.endOtherSessions()
+  await api.endPersonSessions(7)
+  await api.releaseSSO(7)
+  await api.setSSORequired("Exemplo.com", true)
+  await api.unlinkSSO("exemplo.com")
+  await api.decideAccessReview(2, 7, "remove")
+  const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url}`)
+  expect(calls).toEqual([
+    "POST /api/me/password",
+    "DELETE /api/me/sessions/4",
+    "POST /api/me/sessions/others/end",
+    "POST /api/people/7/sessions/end",
+    "POST /api/people/7/sso/release",
+    "PUT /api/security/sso/domains/Exemplo.com",
+    "DELETE /api/security/sso/domains/exemplo.com",
+    "PUT /api/access-review/2/people/7",
+  ])
+  expect(accessReviewExportUrl(2)).toBe("/api/access-review/2/export")
 })

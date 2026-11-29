@@ -347,7 +347,8 @@ func (h *Handler) previewInvitation(w http.ResponseWriter, r *http.Request) {
 	if progress, e := h.q.OnboardingProgress(r.Context(), 0); e == nil && progress.CompanyName != "" {
 		name = progress.CompanyName
 	}
-	writeJSON(w, 200, map[string]string{"email": email, "company_name": name})
+	provider, required := h.inviteSSO(r.Context(), email)
+	writeJSON(w, 200, map[string]any{"email": email, "company_name": name, "sso_provider": provider, "sso_required": required})
 }
 
 func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {

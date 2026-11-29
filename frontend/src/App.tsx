@@ -29,6 +29,7 @@ import { CompanyEntryPage } from "@/pages/CompanyEntryPage"
 import { CompanySignupPage } from "@/pages/CompanySignupPage"
 import { LandingPage } from "@/pages/LandingPage"
 import { InvitationPage } from "@/pages/InvitationPage"
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage"
 import { ClaudeConsentPage } from "@/pages/ClaudeConsentPage"
 import { workspaceBasePath } from "@/lib/api"
 
@@ -60,6 +61,7 @@ function Routed() {
       <Route path="/cadastre-se" element={<CompanySignupPage />} />
       <Route path="/convite" element={<InvitationPage />} />
       <Route path="/entrar" element={<LoginPage />} />
+      <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
       <Route element={<Protected bare />}>
         <Route path="conectar-claude/autorizar" element={<ClaudeConsentPage />} />
       </Route>

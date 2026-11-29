@@ -65,3 +65,25 @@ test("wrong credentials show the server message and do not navigate", async () =
   expect(await screen.findByRole("alert")).toHaveTextContent("E-mail ou senha não conferem.")
   expect(assign).not.toHaveBeenCalled()
 })
+
+test("the number by e-mail is answered in the company that asked for it", async () => {
+  const { assign } = setup()
+  vi.spyOn(api, "findLogins").mockResolvedValue({ companies: [{ slug: "filial", name: "Filial", url: "/w/filial" }] })
+  vi.spyOn(api, "loginAt").mockResolvedValue({ needs_code: true, challenge: "ch-9", email_hint: "a***@example.com" })
+  const confirm = vi.spyOn(api, "confirmLoginCode").mockResolvedValue(person)
+  vi.spyOn(landing, "landingAfterLogin").mockResolvedValue("/w/filial/comecar")
+  await fillAndSubmit()
+  await userEvent.type(await screen.findByLabelText("Número"), "654321")
+  await userEvent.click(screen.getByRole("button", { name: "Confirmar" }))
+  expect(confirm).toHaveBeenCalledWith({ challenge: "ch-9", code: "654321" }, "/w/filial")
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/w/filial/comecar"))
+})
+
+test("Esqueci minha senha at the main entry looks in every company", async () => {
+  setup()
+  const forgot = vi.spyOn(api, "forgotPassword").mockResolvedValue({ message: "ok" })
+  await userEvent.click(screen.getByRole("button", { name: "Esqueci minha senha" }))
+  await userEvent.type(screen.getByLabelText("E-mail"), "ana@example.com")
+  await userEvent.click(screen.getByRole("button", { name: "Mandar link" }))
+  expect(forgot).toHaveBeenCalledWith("ana@example.com", "entry")
+})

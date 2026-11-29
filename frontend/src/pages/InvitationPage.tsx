@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, Wordmark } from "@/components/bits"
 import { AuthLayout, authBack, authError, authLink } from "@/components/AuthLayout"
-import { api } from "@/lib/api"
+import { SsoButtons } from "@/components/SsoButtons"
+import { api, type EntryInvitationPreview } from "@/lib/api"
+import { providerLabel } from "@/lib/sso"
 
-type Preview = { email: string; company_name: string }
+type Preview = EntryInvitationPreview
 
 function invitationToken() {
   const hash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : window.location.hash
@@ -85,7 +87,20 @@ export function InvitationPage() {
       ) : preview ? (
         <>
           <h1 className="font-heading text-2xl leading-tight text-balance">Entre no espaço {preview.company_name}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">O convite foi criado para <span className="font-medium text-foreground">{preview.email}</span>. Defina seu nome e uma senha para ativar o acesso.</p>
+          {preview.sso_provider ? (
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">O convite foi criado para <span className="font-medium text-foreground">{preview.email}</span>. {preview.sso_required
+              ? <>Sua empresa pede para entrar com {providerLabel(preview.sso_provider)}. Use a conta da empresa com esse e-mail.</>
+              : <>Entre com a conta {providerLabel(preview.sso_provider)} da empresa, ou defina seu nome e uma senha.</>}</p>
+          ) : (
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">O convite foi criado para <span className="font-medium text-foreground">{preview.email}</span>. Defina seu nome e uma senha para ativar o acesso.</p>
+          )}
+          {preview.sso_provider && (
+            <div className="mt-6">
+              <SsoButtons providers={[preview.sso_provider]} purpose="invite" convite={token} verb="Aceitar" divider={false} />
+            </div>
+          )}
+          {!preview.sso_required && <>
+          {preview.sso_provider && <p className="mt-4 flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true"><span className="h-px flex-1 bg-border" />ou<span className="h-px flex-1 bg-border" /></p>}
           <form onSubmit={accept} className="mt-6 flex flex-col gap-4">
             <Field label="Seu nome" htmlFor="invite-name">
               <Input id="invite-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required className="h-9" />
@@ -96,6 +111,7 @@ export function InvitationPage() {
             {error && <p role="alert" className={authError}>{error}</p>}
             <Button type="submit" size="lg" className="mt-1 w-full" disabled={busy}>{busy ? "Ativando acesso…" : "Aceitar convite"} {!busy && <ArrowRight data-icon="inline-end" />}</Button>
           </form>
+          </>}
           <p className="mt-5 flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" /> Este convite é pessoal e pode ser usado uma única vez.</p>
         </>
       ) : null}

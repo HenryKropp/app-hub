@@ -392,7 +392,7 @@ func (h *Handler) authStatus(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "count people", err)
 		return
 	}
-	resp := map[string]any{"needs_setup": count == 0, "person": nil, "mail_enabled": h.mail != nil}
+	resp := map[string]any{"needs_setup": count == 0, "person": nil, "mail_enabled": h.mail != nil, "sso_providers": h.configuredSSOProviders()}
 	if id, ok := mcpPersonID(r.Context()); ok {
 		if p, err := h.q.GetPerson(r.Context(), id); err == nil {
 			if out, err := h.personOut(r.Context(), p); err == nil {

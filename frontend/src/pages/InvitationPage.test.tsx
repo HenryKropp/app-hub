@@ -30,3 +30,30 @@ test("invitation token stays in the fragment and acceptance sends only name and 
     window.history.replaceState({}, "", original)
   }
 })
+
+test("an invitation to a domain that requires Microsoft shows only Aceitar com Microsoft", async () => {
+  const original = window.location.pathname
+  try {
+    window.history.replaceState({}, "", "/w/atelier/convite#token=frag-chave")
+    vi.spyOn(api, "previewInvitation").mockResolvedValue({ email: "bia@atelier.com", company_name: "Ateliê", sso_provider: "microsoft", sso_required: true })
+    render(<MemoryRouter><InvitationPage /></MemoryRouter>)
+    const link = await screen.findByRole("link", { name: "Aceitar com Microsoft" })
+    expect(link).toHaveAttribute("href", "/w/atelier/api/sso/microsoft/start?purpose=invite&convite=frag-chave")
+    expect(screen.queryByLabelText("Crie uma senha")).not.toBeInTheDocument()
+  } finally {
+    window.history.replaceState({}, "", original)
+  }
+})
+
+test("an invitation to a linked domain offers Microsoft and also the password", async () => {
+  const original = window.location.pathname
+  try {
+    window.history.replaceState({}, "", "/w/atelier/convite#token=frag-chave")
+    vi.spyOn(api, "previewInvitation").mockResolvedValue({ email: "bia@atelier.com", company_name: "Ateliê", sso_provider: "microsoft", sso_required: false })
+    render(<MemoryRouter><InvitationPage /></MemoryRouter>)
+    expect(await screen.findByRole("link", { name: "Aceitar com Microsoft" })).toBeInTheDocument()
+    expect(screen.getByLabelText("Crie uma senha")).toBeInTheDocument()
+  } finally {
+    window.history.replaceState({}, "", original)
+  }
+})

@@ -149,3 +149,41 @@ test("after signing in to a company with steps left, lands on Começar", async (
     window.history.pushState({}, "", "/")
   }
 })
+
+test("a new browser asks for the number by e-mail before entering", async () => {
+  const user = userEvent.setup()
+  const setPerson = mockAuth(false)
+  vi.spyOn(api, "workspace").mockRejectedValue(new Error("x"))
+  vi.spyOn(api, "login").mockResolvedValue({ needs_code: true, challenge: "ch-1", email_hint: "h***@exemplo.com" })
+  const confirm = vi.spyOn(api, "confirmLoginCode").mockResolvedValue(henry)
+  renderPage()
+  await signIn()
+  expect(await screen.findByRole("heading", { name: "Confira seu e-mail" })).toBeInTheDocument()
+  expect(setPerson).not.toHaveBeenCalled()
+  await user.type(screen.getByLabelText("Número"), "123456")
+  await user.click(screen.getByRole("button", { name: "Confirmar" }))
+  expect(confirm).toHaveBeenCalledWith({ challenge: "ch-1", code: "123456" }, undefined)
+  await waitFor(() => expect(setPerson).toHaveBeenCalledWith(henry))
+})
+
+test("Microsoft and Google buttons show only for providers with keys, and the result comes back as a sentence", () => {
+  const setPerson = vi.fn()
+  vi.spyOn(auth, "useAuth").mockReturnValue({ loading: false, needsSetup: false, person: null, refresh: async () => {}, setPerson, ssoProviders: ["microsoft"] })
+  vi.spyOn(api, "workspace").mockRejectedValue(new Error("x"))
+  renderPage("/entrar?sso=pedido")
+  expect(screen.getByRole("link", { name: "Entrar com Microsoft" })).toHaveAttribute("href", "/api/sso/microsoft/start?purpose=login")
+  expect(screen.queryByRole("link", { name: "Entrar com Google" })).not.toBeInTheDocument()
+  expect(screen.getByRole("status")).toHaveTextContent("Pedido enviado")
+})
+
+test("Esqueci minha senha asks this company for a link", async () => {
+  const user = userEvent.setup()
+  mockAuth(false)
+  vi.spyOn(api, "workspace").mockRejectedValue(new Error("x"))
+  const forgot = vi.spyOn(api, "forgotPassword").mockResolvedValue({ message: "Se houver uma conta com esse e-mail, enviamos um link para criar uma senha nova." })
+  renderPage()
+  await user.click(screen.getByRole("button", { name: "Esqueci minha senha" }))
+  await user.type(screen.getByLabelText("E-mail"), "ana@exemplo.com")
+  await user.click(screen.getByRole("button", { name: "Mandar link" }))
+  expect(forgot).toHaveBeenCalledWith("ana@exemplo.com", "company")
+})

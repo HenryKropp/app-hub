@@ -3,9 +3,13 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, expect, test, vi } from "vitest"
 import { api, ApiError, type AdminOverview } from "@/lib/api"
+import * as auth from "@/lib/auth"
+import { henry } from "@/test/fixtures"
 import { AdminPage } from "./AdminPage"
 
 vi.mock("@/components/ExternalLinks", () => ({ CompanyLinksPanel: () => <p>Painel de links externos</p> }))
+vi.mock("@/components/admin/SsoSection", () => ({ SsoSection: () => null }))
+vi.mock("@/components/admin/AccessReviewSection", () => ({ AccessReviewSection: () => null, AccessReviewBanner: () => null }))
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -114,4 +118,16 @@ test("the admin cancels an MCP key of the company", async () => {
   renderPage()
   await userEvent.click(await screen.findByRole("button", { name: "Cancelar a chave NOTE-ANA de Ana" }))
   expect(revoke).toHaveBeenCalledWith(5)
+})
+
+test("warns in red when e-mail sending is not set up, and stays quiet when it is", async () => {
+  vi.spyOn(api, "adminOverview").mockResolvedValue(overview())
+  const useAuth = vi.spyOn(auth, "useAuth").mockReturnValue({ loading: false, needsSetup: false, person: henry, refresh: async () => {}, setPerson: () => {}, mailEnabled: false })
+  const { unmount } = renderPage()
+  expect(await screen.findByText("Verificação por e-mail desligada: configure o envio de e-mail.")).toBeInTheDocument()
+  unmount()
+  useAuth.mockReturnValue({ loading: false, needsSetup: false, person: henry, refresh: async () => {}, setPerson: () => {}, mailEnabled: true })
+  renderPage()
+  await screen.findByRole("heading", { name: "Esperando sua aprovação" })
+  expect(screen.queryByText(/Verificação por e-mail desligada/)).not.toBeInTheDocument()
 })

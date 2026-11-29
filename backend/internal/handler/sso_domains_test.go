@@ -247,3 +247,67 @@ func TestSSOUnlinkDomain(t *testing.T) {
 		t.Fatalf("unlink twice = %d", st)
 	}
 }
+
+func TestAuthStatusListsSSOProviders(t *testing.T) {
+	c, h := newPoolClient(t)
+	var out struct {
+		SSOProviders []string `json:"sso_providers"`
+	}
+	if st := c.do("GET", "/api/auth/status", nil, &out); st != http.StatusOK {
+		t.Fatalf("status = %d", st)
+	}
+	if out.SSOProviders == nil || len(out.SSOProviders) != 0 {
+		t.Fatalf("no keys should answer an empty list: %#v", out.SSOProviders)
+	}
+	_, ms := testProvider(t, "microsoft")
+	_, gp := testProvider(t, "google")
+	h.SetSSOProviders(map[string]*sso.Provider{"microsoft": ms, "google": gp})
+	out.SSOProviders = nil
+	c.do("GET", "/api/auth/status", nil, &out)
+	if len(out.SSOProviders) != 2 || out.SSOProviders[0] != "google" || out.SSOProviders[1] != "microsoft" {
+		t.Fatalf("providers %v", out.SSOProviders)
+	}
+}
+
+func TestInvitationPreviewSaysSSO(t *testing.T) {
+	admin, h, _, _ := ssoTeam(t)
+	invite := func(email string) string {
+		var inv struct {
+			URL string `json:"url"`
+		}
+		if st := admin.do("POST", "/api/membership/invitations", map[string]any{"email": email, "role_id": roleIDOf(t, "usuario")}, &inv); st != http.StatusCreated {
+			t.Fatalf("invite %s = %d", email, st)
+		}
+		return inv.URL[strings.Index(inv.URL, "#token=")+len("#token="):]
+	}
+	type preview struct {
+		Email       string `json:"email"`
+		SSOProvider string `json:"sso_provider"`
+		SSORequired bool   `json:"sso_required"`
+	}
+	var p preview
+	if st := admin.fresh().do("POST", "/api/entry/invitations/preview", map[string]string{"token": invite("nova@exemplo.com")}, &p); st != http.StatusOK {
+		t.Fatalf("preview = %d", st)
+	}
+	if p.SSOProvider != "microsoft" || p.SSORequired {
+		t.Fatalf("linked domain preview %+v", p)
+	}
+	exec(t, `UPDATE sso_domains SET required=true WHERE domain='exemplo.com'`)
+	p = preview{}
+	admin.fresh().do("POST", "/api/entry/invitations/preview", map[string]string{"token": invite("bia@exemplo.com")}, &p)
+	if p.SSOProvider != "microsoft" || !p.SSORequired {
+		t.Fatalf("required domain preview %+v", p)
+	}
+	p = preview{}
+	admin.fresh().do("POST", "/api/entry/invitations/preview", map[string]string{"token": invite("caio@fora.com")}, &p)
+	if p.SSOProvider != "" || p.SSORequired {
+		t.Fatalf("outside domain preview %+v", p)
+	}
+	// A linked domain whose provider has no keys on this server: password only.
+	h.SetSSOProviders(nil)
+	p = preview{}
+	admin.fresh().do("POST", "/api/entry/invitations/preview", map[string]string{"token": invite("dani@exemplo.com")}, &p)
+	if p.SSOProvider != "" || p.SSORequired {
+		t.Fatalf("provider without keys preview %+v", p)
+	}
+}

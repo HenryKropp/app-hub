@@ -91,7 +91,7 @@ export function TeamPage() {
       ) : tab === "cargos" ? (
         <RolesTab roles={roles} setRoles={setRoles} myRoleId={me!.role_id} />
       ) : (
-        <MembershipTab membership={membership} setMembership={setMembership} roles={roles} me={me!} reload={load} />
+        <MembershipTab membership={membership} setMembership={setMembership} roles={roles} areas={areas} me={me!} reload={load} />
       )}
     </>
   )
@@ -137,6 +137,39 @@ function PeopleTab({ people, setPeople, roles, areas, me, reloadRoles }: { peopl
       setPeople((l) => l.map((x) => (x.id === p.id ? { ...x, disabled: r.disabled } : x)))
     } catch (err) {
       setRowErrors((e) => ({ ...e, [p.id]: errText(err, p.disabled ? "Não foi possível reativar." : "Não foi possível desativar.") }))
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  // Ends every session of the person (and the browsers that skip the e-mail
+  // number); computers and Claude stay connected. Disabling is the full stop.
+  const endSessions = async (p: PersonRow) => {
+    if (!window.confirm(`Desconectar ${p.name} de todos os aparelhos? A pessoa vai precisar entrar de novo. O computador e o Claude dela continuam conectados.`)) return
+    setRowErrors((e) => ({ ...e, [p.id]: "" }))
+    setSaving(p.id)
+    try {
+      await api.endPersonSessions(p.id)
+      toast.success(`${p.name} foi desconectado(a) de todos os aparelhos.`)
+    } catch (err) {
+      setRowErrors((e) => ({ ...e, [p.id]: errText(err, "Não foi possível desconectar.") }))
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  // Unties the Microsoft/Google account from the person, so the next one to
+  // sign in with this e-mail binds again (the person's sessions end too).
+  const releaseSSO = async (p: PersonRow) => {
+    if (!window.confirm(`Soltar a conta Microsoft/Google de ${p.name}? A pessoa sai de todos os aparelhos, e a próxima conta da empresa com o e-mail ${p.email} passa a ser a dela.`)) return
+    setRowErrors((e) => ({ ...e, [p.id]: "" }))
+    setSaving(p.id)
+    try {
+      await api.releaseSSO(p.id)
+      setPeople((l) => l.map((x) => (x.id === p.id ? { ...x, sso_linked: false } : x)))
+      toast.success(`A conta da empresa de ${p.name} foi solta.`)
+    } catch (err) {
+      setRowErrors((e) => ({ ...e, [p.id]: errText(err, "Não foi possível soltar a conta.") }))
     } finally {
       setSaving(null)
     }
@@ -199,6 +232,12 @@ function PeopleTab({ people, setPeople, roles, areas, me, reloadRoles }: { peopl
                   </Button>
                 )}
               </div>
+              {p.id !== me.id && !p.disabled && (!role || within(role)) && has(me, "manage_people") && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm sm:pl-13">
+                  <button type="button" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50" aria-label={`Desconectar ${p.name} de todos os aparelhos`} disabled={saving === p.id} onClick={() => void endSessions(p)}>Desconectar de todos os aparelhos</button>
+                  {p.sso_linked && <button type="button" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50" aria-label={`Soltar conta Microsoft/Google de ${p.name}`} disabled={saving === p.id} onClick={() => void releaseSSO(p)}>Soltar conta Microsoft/Google</button>}
+                </div>
+              )}
               {rowErrors[p.id] && (
                 <p role="alert" className="mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   {rowErrors[p.id]}
@@ -543,10 +582,13 @@ function dateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "short" }).format(date)
 }
 
-function MembershipTab({ membership, setMembership, roles, me, reload }: { membership: Membership; setMembership: (membership: Membership) => void; roles: RoleInfo[]; me: Person; reload: () => void }) {
+function MembershipTab({ membership, setMembership, roles, areas, me, reload }: { membership: Membership; setMembership: (membership: Membership) => void; roles: RoleInfo[]; areas: Area[]; me: Person; reload: () => void }) {
+  const { mailEnabled } = useAuth()
   const [email, setEmail] = useState("")
   const [roleId, setRoleId] = useState(0)
+  const [inviteAreas, setInviteAreas] = useState<number[]>([])
   const [requestRoles, setRequestRoles] = useState<Record<number, number>>({})
+  const [requestAreas, setRequestAreas] = useState<Record<number, number>>({})
   const [inviteUrl, setInviteUrl] = useState("")
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState("")
@@ -566,10 +608,11 @@ function MembershipTab({ membership, setMembership, roles, me, reload }: { membe
     setError("")
     setBusy("create")
     try {
-      const result = await api.createMembershipInvitation({ email: email.trim(), role_id: selectedRoleId })
+      const result = await api.createMembershipInvitation({ email: email.trim(), role_id: selectedRoleId, ...(inviteAreas.length ? { area_ids: inviteAreas } : {}) })
       showInvitation(result.url)
       setEmail("")
-      toast.success("Convite criado. Compartilhe o link com a pessoa.")
+      setInviteAreas([])
+      toast.success(mailEnabled ? "Convite criado e enviado por e-mail. Você também pode copiar o link." : "Convite criado. Compartilhe o link com a pessoa.")
       reload()
     } catch (reason) {
       setError(errText(reason, "Não foi possível criar o convite."))
@@ -582,10 +625,16 @@ function MembershipTab({ membership, setMembership, roles, me, reload }: { membe
     setError("")
     setBusy(`approve-${id}`)
     try {
-      const result = await api.approveMembershipRequest(id, requestRoles[id] || defaultRoleId)
-      showInvitation(result.url)
+      const area = requestAreas[id]
+      const result = await api.approveMembershipRequest(id, requestRoles[id] || defaultRoleId, area ? [area] : [])
       setMembership({ ...membership, requests: membership.requests.filter((request) => request.id !== id) })
-      toast.success("A solicitação foi aprovada. O convite ainda precisa ser aceito.")
+      if (result.created || !result.url) {
+        // Asked with Microsoft/Google: the e-mail is proven, so the person is already in.
+        toast.success("Aprovado. A pessoa já pode entrar com a conta da empresa.")
+      } else {
+        showInvitation(result.url)
+        toast.success("A solicitação foi aprovada. O convite ainda precisa ser aceito.")
+      }
       reload()
     } catch (reason) {
       setError(errText(reason, "Não foi possível aprovar a solicitação."))
@@ -642,7 +691,9 @@ function MembershipTab({ membership, setMembership, roles, me, reload }: { membe
       <section className="grid gap-5 rounded-xl border border-border bg-sidebar p-5 sm:grid-cols-[1fr_auto] sm:items-center">
         <div>
           <p className="flex items-center gap-2 font-heading text-lg"><MailPlus className="size-4 text-muted-foreground" /> Convide alguém</p>
-          <p className="mt-1 max-w-xl text-sm leading-5 text-muted-foreground">O link vale por 7 dias e só pode ser usado uma vez. O Ziv não envia e-mail: copie o endereço e envie ao e-mail da pessoa por um canal confiável. Quem tiver o link poderá ativar o acesso; não o publique em grupos.</p>
+          <p className="mt-1 max-w-xl text-sm leading-5 text-muted-foreground">{mailEnabled
+            ? "O link vale por 7 dias e só pode ser usado uma vez. O Ziv manda o convite para o e-mail da pessoa, e você também pode copiar o endereço. Quem tiver o link poderá ativar o acesso; não o publique em grupos."
+            : "O link vale por 7 dias e só pode ser usado uma vez. O Ziv não envia e-mail: copie o endereço e envie ao e-mail da pessoa por um canal confiável. Quem tiver o link poderá ativar o acesso; não o publique em grupos."}</p>
         </div>
         <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"><Link2 className="size-3.5" /> Acesso restrito à empresa</span>
       </section>
@@ -657,6 +708,20 @@ function MembershipTab({ membership, setMembership, roles, me, reload }: { membe
           </NativeSelect>
         </Field>
         <Button type="submit" className="gap-2" disabled={!selectedRoleId || Boolean(busy)}>{busy === "create" ? <RefreshCw className="size-4 animate-spin" /> : <MailPlus className="size-4" />}{busy === "create" ? "Criando…" : "Criar convite"}</Button>
+        {areas.length > 0 && (
+          <fieldset className="sm:col-span-3">
+            <legend className="text-sm font-medium">Áreas <span className="font-normal text-muted-foreground">(opcional)</span></legend>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+              {areas.map((area) => (
+                <label key={area.id} className="inline-flex cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 accent-foreground" checked={inviteAreas.includes(area.id)}
+                    onChange={(event) => setInviteAreas((list) => event.target.checked ? [...list, area.id] : list.filter((x) => x !== area.id))} />
+                  {area.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </form>
       {!defaultRoleId && <p role="alert" className="rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">O cargo padrão “Usuário” não está disponível para esta conta. Crie ou libere esse cargo antes de enviar convites.</p>}
 
@@ -675,14 +740,14 @@ function MembershipTab({ membership, setMembership, roles, me, reload }: { membe
 
       <section>
         <div className="mb-3 flex items-end justify-between gap-4">
-          <div><h2 className="font-heading text-xl">Solicitações pendentes</h2><p className="mt-1 text-sm text-muted-foreground">Aprovar gera um convite; a pessoa só entra depois de aceitá-lo e criar a senha.</p></div>
+          <div><h2 className="font-heading text-xl">Solicitações pendentes</h2><p className="mt-1 text-sm text-muted-foreground">Quem pediu com Microsoft ou Google entra assim que você aprovar. Os outros recebem um convite e criam a senha.</p></div>
           <span className="font-mono text-sm text-muted-foreground">{membership.requests.length.toString().padStart(2, "0")}</span>
         </div>
         {membership.requests.length ? (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
             {membership.requests.map((request) => {
               const selected = requestRoles[request.id] || defaultRoleId
-              return <li key={request.id} className="grid gap-4 p-4 sm:grid-cols-[1fr_12rem_auto] sm:items-center">
+              return <li key={request.id} className="grid gap-4 p-4 sm:grid-cols-[1fr_10rem_10rem_auto] sm:items-center">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{request.name}</p>
                   <p className="truncate text-sm text-muted-foreground">{request.email}</p>
@@ -690,6 +755,10 @@ function MembershipTab({ membership, setMembership, roles, me, reload }: { membe
                 </div>
                 <NativeSelect aria-label={`Cargo do convite para ${request.name}`} value={selected} onChange={(event) => setRequestRoles({ ...requestRoles, [request.id]: Number(event.target.value) })}>
                   {givable.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                </NativeSelect>
+                <NativeSelect aria-label={`Área de ${request.name}`} value={requestAreas[request.id] ?? 0} onChange={(event) => setRequestAreas({ ...requestAreas, [request.id]: Number(event.target.value) })}>
+                  <option value={0}>Sem área</option>
+                  {areas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
                 </NativeSelect>
                 <div className="flex gap-2">
                   <Button type="button" size="sm" disabled={!selected || Boolean(busy)} onClick={() => void approve(request.id)} className="gap-1.5"><UserCheck className="size-4" /> Aprovar</Button>

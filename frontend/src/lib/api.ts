@@ -2,8 +2,27 @@ export type Person = {
   id: number; name: string; email: string
   role_id: number; role_name: string; permissions: string[]
   leads: number[]; areas: number[]; sees_others_runs: boolean
+  /** false for people who only enter with Microsoft/Google (Configurações shows "Criar senha"). */
+  has_password?: boolean
 }
-export type PersonRow = { id: number; name: string; email: string; role_id: number; role_name: string; area_ids: number[]; disabled?: boolean }
+/** sso_linked: a Microsoft/Google account is tied to the person (Equipe shows "Soltar"). */
+export type PersonRow = { id: number; name: string; email: string; role_id: number; role_name: string; area_ids: number[]; disabled?: boolean; sso_linked?: boolean }
+/** The password was right but this browser is new: a 6-digit number went to the person's e-mail. */
+export type LoginCodeStep = { needs_code: true; challenge: string; email_hint: string }
+export const needsCode = (r: Person | LoginCodeStep): r is LoginCodeStep => (r as LoginCodeStep).needs_code === true
+export type AuthStatus = { needs_setup: boolean; person: Person | null; mail_enabled?: boolean; sso_providers?: string[] }
+/** A browser where the person is signed in (Configurações, Aparelhos conectados). */
+export type Device = { id: number; ip: string; user_agent: string; method: string; created_at: string; last_used_at: string; current: boolean }
+export type SsoDomain = { domain: string; provider: string; required: boolean; linked_at: string }
+export type SsoSettings = { providers: string[]; domains: SsoDomain[] }
+export type ReviewPerson = {
+  id: number; name: string; email: string; role_name: string; login: "senha" | "microsoft" | "google"
+  last_login_at: string | null; decision: "keep" | "remove" | null
+}
+export type AccessReview = {
+  due: boolean; due_at: string; last_finished_at: string | null
+  open: null | { id: number; started_at: string; people: ReviewPerson[] }
+}
 export type Can = { view: boolean; edit: boolean; restore: boolean; tech: boolean; runs: boolean; access: boolean; grants: boolean; audience?: boolean }
 export type RoleInfo = { id: number; key: string; name: string; permissions: string[]; people_count: number }
 export type NameRef = { id: number; name: string }
@@ -300,7 +319,8 @@ export type Workspace = { slug: string; name: string; base_path: string; can_man
 export type WorkspaceCreated = { slug: string; name: string; url: string }
 export type EntryCompany = { name: string; slug: string; base_path: string }
 export type EntryCompanyCreated = { url: string; name: string; slug: string }
-export type EntryInvitationPreview = { email: string; company_name: string }
+/** sso_provider: the company linked the invited e-mail's domain; sso_required: only that way in. */
+export type EntryInvitationPreview = { email: string; company_name: string; sso_provider?: string; sso_required?: boolean }
 export type MembershipInvitation = { id: number; email: string; role_id: number; role_name: string; expires_at: string; created_at: string }
 export type MembershipRequest = { id: number; name: string; email: string; created_at: string }
 export type Membership = { invitations: MembershipInvitation[]; requests: MembershipRequest[] }
@@ -504,12 +524,13 @@ export const api = {
   acceptInvitation: (b: { token: string; name: string; password: string }) =>
     request<{ url: string }>("POST", "/api/entry/invitations/accept", b),
   membership: () => request<Membership>("GET", "/api/membership"),
-  createMembershipInvitation: (b: { email: string; role_id: number }) =>
+  createMembershipInvitation: (b: { email: string; role_id: number; area_ids?: number[] }) =>
     request<{ url: string }>("POST", "/api/membership/invitations", b),
   revokeMembershipInvitation: (id: number) =>
     request<{ ok: true }>("POST", `/api/membership/invitations/${id}/revoke`),
-  approveMembershipRequest: (id: number, role_id: number) =>
-    request<{ url: string }>("POST", `/api/membership/requests/${id}/approve`, { role_id }),
+  /** A request made with Microsoft/Google creates the person right away ({created}); others make an invitation ({url}). */
+  approveMembershipRequest: (id: number, role_id: number, area_ids?: number[]) =>
+    request<{ url?: string; created?: boolean; id?: number }>("POST", `/api/membership/requests/${id}/approve`, area_ids ? { role_id, area_ids } : { role_id }),
   rejectMembershipRequest: (id: number) =>
     request<{ ok: true }>("POST", `/api/membership/requests/${id}/reject`, {}),
   createWorkspace: (b: { name: string; slug: string; password: string }) =>
@@ -526,15 +547,42 @@ export const api = {
   securityAudit: () => request<AuditInfo>("GET", "/api/security/audit"),
   securityExport: () => request<unknown>("GET", "/api/security/export"),
   purgeRuns: () => request<{ deleted_runs: number }>("POST", "/api/security/purge", { confirm: true }),
-  status: () => request<{ needs_setup: boolean; person: Person | null }>("GET", "/api/auth/status"),
+  status: () => request<AuthStatus>("GET", "/api/auth/status"),
   onboarding: () => request<Onboarding>("GET", "/api/onboarding"),
   onboardingAt: (basePath: string) => requestAt<Onboarding>("GET", `${basePath}/api/onboarding`),
   saveCompanyName: (company_name: string) => request<Onboarding>("PUT", "/api/onboarding", { company_name }),
   setup: (b: { name: string; email: string; password: string; setup_code?: string }) => request<Person>("POST", "/api/auth/setup", b),
-  login: (b: { email: string; password: string }) => request<Person>("POST", "/api/auth/login", b),
+  login: (b: { email: string; password: string }) => request<Person | LoginCodeStep>("POST", "/api/auth/login", b),
   // Signs in to a company other than the current page's (e.g. right after creating it).
   loginAt: (basePath: string, b: { email: string; password: string }) =>
-    requestAt<Person>("POST", `${basePath}/api/auth/login`, b),
+    requestAt<Person | LoginCodeStep>("POST", `${basePath}/api/auth/login`, b),
+  /** basePath: the company that asked for the number (the main entry signs in to another company). */
+  confirmLoginCode: (b: { challenge: string; code: string }, basePath = workspaceBasePath()) =>
+    requestAt<Person>("POST", `${basePath}/api/auth/login/code`, b),
+  resendLoginCode: (challenge: string, basePath = workspaceBasePath()) =>
+    requestAt<void>("POST", `${basePath}/api/auth/login/code/resend`, { challenge }),
+  /** entry: the main entry, one e-mail with a link for each company; company: only this company. */
+  forgotPassword: (email: string, scope: "entry" | "company") =>
+    scope === "entry"
+      ? requestAt<{ message: string }>("POST", "/api/entry/password/forgot", { email })
+      : request<{ message: string }>("POST", "/api/auth/password/forgot", { email }),
+  resetPassword: (b: { token: string; password: string }) => request<Person>("POST", "/api/auth/password/reset", b),
+  changePassword: (b: { current: string; password: string }) => request<void>("POST", "/api/me/password", b),
+  mySessions: () => request<Device[]>("GET", "/api/me/sessions"),
+  endMySession: (id: number) => request<void>("DELETE", `/api/me/sessions/${id}`),
+  endOtherSessions: () => request<void>("POST", "/api/me/sessions/others/end"),
+  endPersonSessions: (id: number) => request<void>("POST", `/api/people/${id}/sessions/end`),
+  releaseSSO: (id: number) => request<void>("POST", `/api/people/${id}/sso/release`),
+  ssoSettings: () => request<SsoSettings>("GET", "/api/security/sso"),
+  /** Answers the provider address: the manager signs in there to prove the domain. */
+  linkSSO: (domain: string, provider: string) => request<{ url: string }>("POST", "/api/security/sso/link", { domain, provider }),
+  setSSORequired: (domain: string, required: boolean) => request<void>("PUT", `/api/security/sso/domains/${encodeURIComponent(domain)}`, { required }),
+  unlinkSSO: (domain: string) => request<void>("DELETE", `/api/security/sso/domains/${encodeURIComponent(domain)}`),
+  accessReview: () => request<AccessReview>("GET", "/api/access-review"),
+  startAccessReview: () => request<{ id: number; started_at: string }>("POST", "/api/access-review"),
+  decideAccessReview: (reviewId: number, personId: number, decision: "keep" | "remove") =>
+    request<{ id: number; decision: string }>("PUT", `/api/access-review/${reviewId}/people/${personId}`, { decision }),
+  finishAccessReview: (reviewId: number) => request<{ id: number; finished: boolean }>("POST", `/api/access-review/${reviewId}/finish`),
   logout: () => request<void>("POST", "/api/auth/logout"),
   // all = also the disabled people (the team page shows them with Reativar).
   people: (all = false) => request<PersonRow[]>("GET", all ? "/api/people?todas=1" : "/api/people"),
@@ -713,6 +761,7 @@ export const api = {
   },
 }
 
+export const accessReviewExportUrl = (reviewId: number) => workspaceUrl(`/api/access-review/${reviewId}/export`)
 export const AGENT_DOWNLOAD_URL = workspaceUrl("/api/agent/download")
 export const fileUrl = (runId: number, fileId: number) => workspaceUrl(`/api/runs/${runId}/files/${fileId}`)
 export const groupZipUrl = (runId: number, index: number) => workspaceUrl(`/api/runs/${runId}/groups/${index}/zip`)

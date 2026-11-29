@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
-import { CircleCheck, CirclePause, Clock, Monitor, TriangleAlert } from "lucide-react"
+import { CircleCheck, CirclePause, Clock, MailWarning, Monitor, TriangleAlert } from "lucide-react"
+import { AccessReviewBanner, AccessReviewSection } from "@/components/admin/AccessReviewSection"
+import { SsoSection } from "@/components/admin/SsoSection"
 import { LoadError, PageHeader } from "@/components/bits"
 import { CompanyLinksPanel } from "@/components/ExternalLinks"
 import { GovernancePanel } from "@/components/governance/GovernancePanel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, ApiError, type AdminApp, type AdminEvent, type AdminOverview, type CompanyShared, type SecuritySettings } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
 import { formatWhen } from "@/lib/runs"
 import { cn } from "@/lib/utils"
 
 const pending = (a: AdminApp) => !a.suspended && !a.approved
 
 export function AdminPage() {
+  const { mailEnabled } = useAuth()
   const [data, setData] = useState<AdminOverview | null>(null)
   const [error, setError] = useState("")
   const load = useCallback(async () => {
@@ -38,6 +42,13 @@ export function AdminPage() {
   return (
     <>
       <PageHeader title="Admin" />
+      {mailEnabled === false && (
+        <p role="alert" className="mb-6 flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+          <MailWarning className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <span><span className="font-medium">Verificação por e-mail desligada: configure o envio de e-mail.</span> <span className="text-muted-foreground">Até lá, o Ziv não pede o número por e-mail ao entrar num navegador novo, e o “Esqueci minha senha” não funciona.</span></span>
+        </p>
+      )}
+      <AccessReviewBanner />
       {!settings.local_execution_enabled && (
         <p role="alert" className="mb-6 flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
           <CirclePause className="mt-0.5 size-4 shrink-0 text-destructive" />
@@ -135,6 +146,8 @@ export function AdminPage() {
         </div>
       </div>
 
+      <SsoSection />
+      <AccessReviewSection />
       <CompanyLinksPanel />
       <GovernancePanel />
       <CompanyControls settings={settings} onSaved={(s) => setData({ ...data, settings: s })} />

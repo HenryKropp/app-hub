@@ -54,7 +54,7 @@ describe("TeamPage", () => {
     const approve = vi.spyOn(api, "approveMembershipRequest").mockResolvedValue({ url: "/w/piloto/convite#token=one-use" })
     renderAt("/equipe?aba=acessos", henry)
     await userEvent.click(await screen.findByRole("button", { name: "Aprovar" }))
-    expect(approve).toHaveBeenCalledWith(12, 3)
+    expect(approve).toHaveBeenCalledWith(12, 3, [])
     expect(await screen.findByLabelText("Endereço do convite")).toHaveValue(`${window.location.origin}/w/piloto/convite#token=one-use`)
     expect(await screen.findByText("Nenhuma solicitação aguardando análise")).toBeInTheDocument()
     expect(await screen.findByRole("button", { name: "Revogar convite de celia@example.com" })).toBeInTheDocument()
@@ -240,5 +240,47 @@ describe("TeamPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reativar Bia" }))
     expect(enable).toHaveBeenCalledWith(3)
     expect(await screen.findByRole("button", { name: "Desativar Bia" })).toBeInTheDocument()
+  })
+
+  it("approving someone who asked with Microsoft lets them in with no link, and the area goes along", async () => {
+    vi.spyOn(api, "membership").mockResolvedValueOnce({
+      invitations: [],
+      requests: [{ id: 12, name: "Celia", email: "celia@atelier.com", created_at: "2026-05-01T12:00:00Z" }],
+    }).mockResolvedValue({ invitations: [], requests: [] })
+    const approve = vi.spyOn(api, "approveMembershipRequest").mockResolvedValue({ created: true, id: 8 })
+    renderAt("/equipe?aba=acessos", henry)
+    await userEvent.selectOptions(await screen.findByLabelText("Área de Celia"), "2")
+    await userEvent.click(screen.getByRole("button", { name: "Aprovar" }))
+    expect(approve).toHaveBeenCalledWith(12, 3, [2])
+    expect(await screen.findByText("Nenhuma solicitação aguardando análise")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Endereço do convite")).not.toBeInTheDocument()
+  })
+
+  it("an invitation can already carry areas", async () => {
+    const create = vi.spyOn(api, "createMembershipInvitation").mockResolvedValue({ url: "/convite#token=invite-key" })
+    renderAt("/equipe?aba=acessos", henry)
+    await userEvent.type(await screen.findByLabelText("E-mail da pessoa"), "new@example.com")
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Investimentos" }))
+    await userEvent.click(screen.getByRole("button", { name: "Criar convite" }))
+    expect(create).toHaveBeenCalledWith({ email: "new@example.com", role_id: 3, area_ids: [2] })
+  })
+
+  it("disconnects a person from every device, and releases the company account only when linked", async () => {
+    vi.spyOn(api, "people").mockResolvedValue([
+      { id: 1, name: "Henry", email: "henry@exemplo.com", role_id: 1, role_name: "Administrador", area_ids: [] },
+      { id: 3, name: "Bia", email: "bia@exemplo.com", role_id: 3, role_name: "Usuário", area_ids: [2], sso_linked: true },
+      { id: 4, name: "Caio", email: "caio@exemplo.com", role_id: 3, role_name: "Usuário", area_ids: [] },
+    ])
+    vi.spyOn(window, "confirm").mockReturnValue(true)
+    const end = vi.spyOn(api, "endPersonSessions").mockResolvedValue(undefined)
+    const release = vi.spyOn(api, "releaseSSO").mockResolvedValue(undefined)
+    renderAt("/equipe", henry)
+    await userEvent.click(await screen.findByRole("button", { name: "Desconectar Bia de todos os aparelhos" }))
+    expect(end).toHaveBeenCalledWith(3)
+    expect(screen.queryByRole("button", { name: "Soltar conta Microsoft/Google de Caio" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Desconectar Henry de todos os aparelhos" })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Soltar conta Microsoft/Google de Bia" }))
+    expect(release).toHaveBeenCalledWith(3)
+    expect(screen.queryByRole("button", { name: "Soltar conta Microsoft/Google de Bia" })).not.toBeInTheDocument()
   })
 })

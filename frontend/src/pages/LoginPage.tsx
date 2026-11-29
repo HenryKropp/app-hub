@@ -5,7 +5,9 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field } from "@/components/bits"
 import { AuthLayout, authError, authLink } from "@/components/AuthLayout"
-import { api, OFFLINE, workspaceBasePath, workspaceUrl } from "@/lib/api"
+import { ForgotPasswordForm, LoginCodeForm } from "@/components/LoginSteps"
+import { SsoButtons, SsoNotice } from "@/components/SsoButtons"
+import { api, needsCode, OFFLINE, workspaceBasePath, workspaceUrl, type LoginCodeStep, type Person } from "@/lib/api"
 import { landingAfterLogin } from "@/lib/landing"
 import { useAuth } from "@/lib/auth"
 
@@ -18,7 +20,7 @@ function sharedVolta(volta: string | null): string {
 }
 
 export function LoginPage() {
-  const { needsSetup, person, setPerson, statusError, refresh } = useAuth()
+  const { needsSetup, person, setPerson, statusError, refresh, ssoProviders = [] } = useAuth()
   const navigate = useNavigate()
   // Plain "/" is where Protected sends everyone; treat it as no destination so unfinished people reach Começar.
   const rawFrom = (useLocation().state as { from?: string } | null)?.from
@@ -37,6 +39,8 @@ export function LoginPage() {
   const [requestError, setRequestError] = useState("")
   const [requestMessage, setRequestMessage] = useState("")
   const [requestBusy, setRequestBusy] = useState(false)
+  const [codeStep, setCodeStep] = useState<LoginCodeStep | null>(null)
+  const [forgot, setForgot] = useState(false)
   const canRequestAccess = !needsSetup && !statusError
   useEffect(() => {
     let active = true
@@ -57,21 +61,42 @@ export function LoginPage() {
     setError("")
     setBusy(true)
     try {
-      const p = needsSetup ? await api.setup({ name, email, password, setup_code: setupCode }) : await api.login({ email, password })
-      if (toApp) {
-        window.location.assign(toApp)
+      const result = needsSetup ? await api.setup({ name, email, password, setup_code: setupCode }) : await api.login({ email, password })
+      if (needsCode(result)) {
+        setCodeStep(result)
         return
       }
-      // In a company, someone with steps left lands on Começar; the principal keeps today's behavior.
-      const base = workspaceBasePath()
-      const destination = explicitFrom || base === "" ? from : await landingAfterLogin(base, p)
-      setPerson(p)
-      navigate(destination.startsWith(base) && base ? destination.slice(base.length) || "/" : destination, { replace: true })
+      await finish(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível entrar.")
     } finally {
       setBusy(false)
     }
+  }
+
+  const finish = async (p: Person) => {
+    if (toApp) {
+      window.location.assign(toApp)
+      return
+    }
+    // In a company, someone with steps left lands on Começar; the principal keeps today's behavior.
+    const base = workspaceBasePath()
+    const destination = explicitFrom || base === "" ? from : await landingAfterLogin(base, p)
+    setPerson(p)
+    navigate(destination.startsWith(base) && base ? destination.slice(base.length) || "/" : destination, { replace: true })
+  }
+
+  // Microsoft/Google comes back to the app being opened, or to the page asked for.
+  const ssoVolta = toApp || (explicitFrom ? `${workspaceBasePath()}${explicitFrom}` : undefined)
+
+  if (codeStep || forgot) {
+    return (
+      <AuthLayout>
+        {codeStep
+          ? <LoginCodeForm step={codeStep} onDone={finish} onBack={() => { setCodeStep(null); setPassword("") }} />
+          : <ForgotPasswordForm scope="company" initialEmail={email} onBack={() => setForgot(false)} />}
+      </AuthLayout>
+    )
   }
 
   const requestAccess = async (e: FormEvent) => {
@@ -115,6 +140,7 @@ export function LoginPage() {
           </p>
 
           <div className="mt-6 flex flex-col gap-4">
+            <SsoNotice />
             {needsSetup && (
               <Field label="Seu nome" htmlFor="name">
                 <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" className="h-9" />
@@ -151,6 +177,8 @@ export function LoginPage() {
             <Button type="submit" size="lg" disabled={busy} className="mt-1 w-full">
               {busy ? "Aguarde…" : needsSetup ? "Criar conta e entrar" : "Entrar"}
             </Button>
+            {!needsSetup && <button type="button" className={`${authLink} self-start text-sm`} onClick={() => { setForgot(true); setError("") }}>Esqueci minha senha</button>}
+            {!needsSetup && <SsoButtons providers={ssoProviders} volta={ssoVolta} />}
           </div>
         </>}
       </form>
