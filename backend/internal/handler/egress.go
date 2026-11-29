@@ -16,6 +16,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/egress"
 	"github.com/HenryKropp/app-hub/backend/internal/governance"
 	"github.com/HenryKropp/app-hub/backend/internal/risk"
+	"github.com/HenryKropp/app-hub/backend/internal/shared/deploy"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -415,4 +416,50 @@ func (h *Handler) allowRequestSites(ctx context.Context, req sqlc.ApprovalReques
 	}
 	h.refreshEgress(ctx, req.AppID.Int64)
 	return nil
+}
+
+// forbiddenHosts is the company's forbidden list for the Agente; a read
+// error sends none (the PC still notes every site).
+func (h *Handler) forbiddenHosts(ctx context.Context) []string {
+	_, hosts, err := h.forbiddenList(ctx)
+	if err != nil {
+		slog.Warn("forbidden sites for the agent", "err", err)
+		return nil
+	}
+	return hosts
+}
+
+// pcSiteDecisions are the decisions a PC may report.
+var pcSiteDecisions = map[egress.Decision]bool{egress.Passed: true, egress.Forbidden: true, egress.NotListed: true, egress.Internal: true}
+
+// recordPCSites records what the Agente noted on the PC (origin "pc"). The
+// lines come from a person's computer: odd ones are dropped, never trusted.
+func (h *Handler) recordPCSites(ctx context.Context, appID, runID int64, sites []egress.Entry) {
+	if len(sites) == 0 {
+		return
+	}
+	if len(sites) > 500 {
+		sites = sites[:500]
+	}
+	now := time.Now()
+	clean := make([]egress.Entry, 0, len(sites))
+	for _, s := range sites {
+		host, ok := egress.Normalize(s.Host)
+		if !ok || s.Port < 1 || s.Port > 65535 || !pcSiteDecisions[s.Decision] {
+			continue
+		}
+		e := egress.Entry{Host: host, Port: s.Port, Decision: s.Decision, Count: min(max(s.Count, 1), 1_000_000),
+			BytesOut: max(s.BytesOut, 0), BytesIn: max(s.BytesIn, 0), Start: s.Start, End: s.End}
+		// The PC's clock is not the Ziv's: a time far off becomes now.
+		if e.Start.Before(now.Add(-48*time.Hour)) || e.Start.After(now.Add(time.Hour)) {
+			e.Start = now
+		}
+		if e.End.Before(e.Start) || e.End.After(now.Add(time.Hour)) {
+			e.End = e.Start
+		}
+		clean = append(clean, e)
+	}
+	if err := deploy.RecordSiteUse(context.WithoutCancel(ctx), h.q, appID, "pc", runID, clean); err != nil {
+		slog.Warn("record pc sites", "app", appID, "err", err)
+	}
 }

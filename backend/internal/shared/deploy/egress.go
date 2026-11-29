@@ -226,7 +226,11 @@ func RecordSiteUse(ctx context.Context, q *sqlc.Queries, appID int64, origin str
 			sums[k] = p
 			order = append(order, k)
 		}
-		p.Connections++
+		if e.Count > 0 { // the Agente's sums
+			p.Connections += int32(e.Count)
+		} else {
+			p.Connections++
+		}
 		p.BytesOut += e.BytesOut
 		p.BytesIn += e.BytesIn
 		if start.Before(p.FirstAt.Time) {

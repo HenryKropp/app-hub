@@ -238,7 +238,8 @@ func (h *Handler) queueTest(ctx context.Context, a sqlc.App, d sqlc.AppDraft, m 
 	}
 	payload, err := json.Marshal(agentproto.TestPayload{
 		DraftID: d.ID, AppID: a.ID, AppName: a.Name, Keys: hasSecrets || len(plain) > 0, TimeoutMin: timeout,
-		Script: agentproto.ScriptPayload{Manifest: m, Sources: files, Inputs: testplan.ResolveInputs(m, now)},
+		ForbiddenSites: h.forbiddenHosts(ctx),
+		Script:         agentproto.ScriptPayload{Manifest: m, Sources: files, Inputs: testplan.ResolveInputs(m, now)},
 	})
 	if err != nil {
 		return false, err

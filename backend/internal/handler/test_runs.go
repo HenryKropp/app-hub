@@ -137,6 +137,7 @@ func (h *Handler) onTestResult(ctx context.Context, j sqlc.AgentJob, res agentpr
 	if err != nil {
 		return err
 	}
+	h.recordPCSites(ctx, a.ID, 0, res.Sites)
 	if res.Event != agentproto.EventFinished {
 		return h.q.FailDraft(ctx, sqlc.FailDraftParams{ID: d.ID, Reason: "O teste não rodou: " + h.maskFor(ctx, a, res.Error)})
 	}

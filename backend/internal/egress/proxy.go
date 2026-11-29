@@ -25,6 +25,9 @@ type Entry struct {
 	BytesIn  int64     `json:"bytes_in"`
 	Start    time.Time `json:"start"`
 	End      time.Time `json:"end"`
+	// Count is how many connections this line sums (0 = one); the Agente
+	// sends sums, the porteiro one line per connection.
+	Count int `json:"count,omitempty"`
 }
 
 const maxHeader = 8 << 10
@@ -77,6 +80,13 @@ func (p *Proxy) take(scope string) bool {
 	}
 	p.open[scope]++
 	return true
+}
+
+// Open is how many connections of scope are open now.
+func (p *Proxy) Open(scope string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.open[scope]
 }
 
 func (p *Proxy) release(scope string) {

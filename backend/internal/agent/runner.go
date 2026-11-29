@@ -168,10 +168,14 @@ func (r *Runner) Run(ctx context.Context, p agentproto.RunPayload, report func(a
 		return res
 	}
 	defer r.release(o)
-	res := r.run(ctx, p, report)
+	// The app reaches the internet through the Agente's site proxy (ADR 051).
+	res := withSites(p.ForbiddenSites, func(env []string) agentproto.Result {
+		p.SiteEnv = env
+		return r.run(ctx, p, report)
+	})
 	if o.stopped.Load() && res.Event != agentproto.EventFinished {
 		// Stopped before the app opened, or while it was getting ready.
-		res = agentproto.Result{Event: agentproto.EventFinished}
+		res = agentproto.Result{Event: agentproto.EventFinished, Sites: res.Sites, SitesNote: res.SitesNote}
 	}
 	res.Stopped = o.stopped.Load()
 	return res
@@ -217,7 +221,7 @@ func (r *Runner) run(ctx context.Context, p agentproto.RunPayload, report func(a
 		}
 		defer os.Remove(target)
 	}
-	code, err := r.Launcher.Launch(ctx, target, p.OutputFolder, vaultEnv(p.KeyValues))
+	code, err := r.Launcher.Launch(ctx, target, p.OutputFolder, append(vaultEnv(p.KeyValues), p.SiteEnv...))
 	if err != nil {
 		return failed("Não consegui abrir o app: " + err.Error())
 	}

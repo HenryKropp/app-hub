@@ -183,8 +183,16 @@ func TestRecordSiteUse(t *testing.T) {
 	if err := deploy.RecordSiteUse(ctx, e.Q, e.App.ID, "servidor", 0, entries[2:]); err != nil {
 		t.Fatal(err)
 	}
+	// The Agente sends sums: Count connections in one line.
+	if err := deploy.RecordSiteUse(ctx, e.Q, e.App.ID, "pc", 7, []egress.Entry{{Host: "api.x.com", Port: 443, Decision: egress.Passed, Count: 4, Start: now, End: now}}); err != nil {
+		t.Fatal(err)
+	}
+	var pcConns int64
+	if err := pool.QueryRow(ctx, `SELECT connections FROM app_site_use WHERE app_id = $1 AND origin = 'pc'`, e.App.ID).Scan(&pcConns); err != nil || pcConns != 4 {
+		t.Fatalf("pc connections %d %v", pcConns, err)
+	}
 	var conns, out, in int64
-	if err := pool.QueryRow(ctx, `SELECT connections, bytes_out, bytes_in FROM app_site_use WHERE app_id = $1 AND host = 'api.x.com'`, e.App.ID).Scan(&conns, &out, &in); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT connections, bytes_out, bytes_in FROM app_site_use WHERE app_id = $1 AND host = 'api.x.com' AND origin = 'servidor'`, e.App.ID).Scan(&conns, &out, &in); err != nil {
 		t.Fatal(err)
 	}
 	if conns != 2 || out != 15 || in != 150 {

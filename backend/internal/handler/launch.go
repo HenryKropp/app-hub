@@ -187,6 +187,7 @@ func (h *Handler) launchRun(ctx context.Context, req launchRequest) (sqlc.Run, *
 	}
 	payload.Web = local
 	payload.Keys = hasKeys
+	payload.ForbiddenSites = h.forbiddenHosts(ctx)
 	if _, err = h.enqueue(ctx, req.Computer.ID, &run.ID, agentproto.KindRun, payload); err != nil {
 		return sqlc.Run{}, nil, err
 	}

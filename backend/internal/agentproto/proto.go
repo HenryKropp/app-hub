@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/HenryKropp/app-hub/backend/internal/egress"
 	"github.com/HenryKropp/app-hub/backend/internal/manifest"
 )
 
@@ -57,6 +58,12 @@ type RunPayload struct {
 	// KeyValues holds the fetched keys in the Agente's memory only. Never
 	// serialized, logged or written to disk.
 	KeyValues map[string]string `json:"-"`
+	// ForbiddenSites: the company's forbidden sites. The Agente runs the app
+	// through a local proxy that refuses them and notes every site (ADR 051).
+	ForbiddenSites []string `json:"forbidden_sites,omitempty"`
+	// SiteEnv points the app (not the library installs) at that proxy.
+	// Built on the PC, never serialized.
+	SiteEnv []string `json:"-"`
 }
 
 type ScriptPayload struct {
@@ -99,7 +106,8 @@ type TestPayload struct {
 	Keys       bool          `json:"keys,omitempty"`
 	TimeoutMin int           `json:"timeout_min"`
 	// KeyValues: memory only, like RunPayload.KeyValues.
-	KeyValues map[string]string `json:"-"`
+	KeyValues      map[string]string `json:"-"`
+	ForbiddenSites []string          `json:"forbidden_sites,omitempty"`
 }
 
 // Evidence limits: what the test sends back besides the log.
@@ -140,6 +148,11 @@ type Result struct {
 	Stopped    bool        `json:"stopped,omitempty"` // run: closed by a stop job
 	// Log is the test's console, already masked (test jobs only).
 	Log string `json:"log,omitempty"`
+	// Sites the app reached through the Agente's proxy, one line per site,
+	// port and decision (Count connections, Start = first, End = last).
+	Sites []egress.Entry `json:"sites,omitempty"`
+	// SitesNote says why sites were not noted on this PC.
+	SitesNote string `json:"sites_note,omitempty"`
 }
 
 // UpdatePayload asks the agent to replace itself with the Hub's agent binary.
