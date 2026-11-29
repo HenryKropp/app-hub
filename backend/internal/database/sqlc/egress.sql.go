@@ -86,6 +86,35 @@ func (q *Queries) GetEgressSettings(ctx context.Context) (GetEgressSettingsRow, 
 	return i, err
 }
 
+const listAllowedSitesByApp = `-- name: ListAllowedSitesByApp :many
+SELECT app_id, external_domains FROM app_security WHERE cardinality(external_domains) > 0
+`
+
+type ListAllowedSitesByAppRow struct {
+	AppID           int64    `json:"app_id"`
+	ExternalDomains []string `json:"external_domains"`
+}
+
+func (q *Queries) ListAllowedSitesByApp(ctx context.Context) ([]ListAllowedSitesByAppRow, error) {
+	rows, err := q.db.Query(ctx, listAllowedSitesByApp)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllowedSitesByAppRow
+	for rows.Next() {
+		var i ListAllowedSitesByAppRow
+		if err := rows.Scan(&i.AppID, &i.ExternalDomains); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAppSiteUse = `-- name: ListAppSiteUse :many
 SELECT host, port, origin, decision,
        SUM(connections)::BIGINT AS connections, SUM(bytes_out)::BIGINT AS bytes_out, SUM(bytes_in)::BIGINT AS bytes_in,
@@ -174,7 +203,8 @@ func (q *Queries) ListForbiddenSites(ctx context.Context) ([]ForbiddenSite, erro
 
 const listUndecidedSiteUse = `-- name: ListUndecidedSiteUse :many
 SELECT u.app_id, a.name AS app_name, u.host,
-       SUM(u.connections)::BIGINT AS connections, MAX(u.last_at)::TIMESTAMPTZ AS last_at
+       SUM(u.connections)::BIGINT AS connections, SUM(u.bytes_out)::BIGINT AS bytes_out, SUM(u.bytes_in)::BIGINT AS bytes_in,
+       MAX(u.last_at)::TIMESTAMPTZ AS last_at
 FROM app_site_use u
 JOIN apps a ON a.id = u.app_id
 LEFT JOIN app_security s ON s.app_id = u.app_id
@@ -189,6 +219,8 @@ type ListUndecidedSiteUseRow struct {
 	AppName     string             `json:"app_name"`
 	Host        string             `json:"host"`
 	Connections int64              `json:"connections"`
+	BytesOut    int64              `json:"bytes_out"`
+	BytesIn     int64              `json:"bytes_in"`
 	LastAt      pgtype.Timestamptz `json:"last_at"`
 }
 
@@ -207,6 +239,8 @@ func (q *Queries) ListUndecidedSiteUse(ctx context.Context, since pgtype.Date) (
 			&i.AppName,
 			&i.Host,
 			&i.Connections,
+			&i.BytesOut,
+			&i.BytesIn,
 			&i.LastAt,
 		); err != nil {
 			return nil, err

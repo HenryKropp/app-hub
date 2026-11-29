@@ -70,6 +70,8 @@ type Handler struct {
 	mail mail.Sender
 	// linkLimiter counts code requests on the link address.
 	linkLimiter securityLimiter
+	// egress rewrites the porteiro's rules; nil = no Podman (Fase 2).
+	egress EgressControl
 
 	// Says whether a link artifact's site allows being shown in a frame;
 	// tests replace it to stay off the network.
@@ -157,6 +159,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/mcp-connections", h.listCompanyMCP)
 	mux.HandleFunc("GET /api/governance/settings", h.getGovernanceSettings)
 	mux.HandleFunc("PUT /api/governance/settings", h.updateGovernanceSettings)
+	mux.HandleFunc("GET /api/governance/sites", h.getSites)
+	mux.HandleFunc("PUT /api/governance/sites/settings", h.updateSitesSettings)
+	mux.HandleFunc("POST /api/governance/sites/forbidden", h.forbidSite)
+	mux.HandleFunc("DELETE /api/governance/sites/forbidden/{host}", h.unforbidSite)
+	mux.HandleFunc("GET /api/apps/{id}/sites", h.appSites)
+	mux.HandleFunc("POST /api/apps/{id}/sites/allow", h.allowSite)
 	mux.HandleFunc("GET /api/governance/history", h.governanceHistory)
 	mux.HandleFunc("DELETE /api/admin/mcp-connections/{id}", h.revokeCompanyMCP)
 	mux.HandleFunc("POST /api/approvals/{id}/approve", h.approveRequest)

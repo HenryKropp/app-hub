@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/HenryKropp/app-hub/backend/internal/access"
+	"github.com/HenryKropp/app-hub/backend/internal/egress"
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -205,22 +206,6 @@ func (h *Handler) updateSecuritySettings(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, 200, s)
 }
 
-func validDomain(s string) bool {
-	if len(s) > 253 || strings.ContainsAny(s, "/:@*\\ \t\n\r") {
-		return false
-	}
-	parts := strings.Split(s, ".")
-	if len(parts) < 2 {
-		return false
-	}
-	for _, part := range parts {
-		if !regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`).MatchString(part) {
-			return false
-		}
-	}
-	return true
-}
-
 func (h *Handler) updateSecurityApp(w http.ResponseWriter, r *http.Request) {
 	me, _, ok := h.requirePerm(w, r, access.ManageRoles)
 	if !ok {
@@ -255,8 +240,8 @@ func (h *Handler) updateSecurityApp(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, d := range b.Domains {
 		d = strings.ToLower(strings.TrimSpace(d))
-		if !validDomain(d) {
-			writeError(w, 400, "Informe domínios sem protocolo, caminho ou curingas.")
+		if !egress.ValidEntry(d) {
+			writeError(w, 400, "Informe domínios sem protocolo, caminho ou porta; curinga só no começo (*.exemplo.com).")
 			return
 		}
 		b.Domains[i] = d

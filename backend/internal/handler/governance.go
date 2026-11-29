@@ -367,7 +367,10 @@ func (h *Handler) applyRequest(ctx context.Context, req sqlc.ApprovalRequest, au
 		return h.applyAreaRequest(ctx, req, actorID)
 	}
 	if req.ItemKind == "app" && req.DraftID.Valid {
-		return h.applyDraftRequest(ctx, req)
+		if err := h.applyDraftRequest(ctx, req); err != nil {
+			return err
+		}
+		return h.allowRequestSites(ctx, req)
 	}
 	if req.ItemKind == "app" {
 		appID := req.AppID.Int64
@@ -391,6 +394,10 @@ func (h *Handler) applyRequest(ctx context.Context, req sqlc.ApprovalRequest, au
 		}
 		if err := h.q.UpsertAppGovernance(ctx, sqlc.UpsertAppGovernanceParams{AppID: appID, ApprovedVersion: version,
 			ApprovedRisk: nonEmptyJSON(req.Risk), EverApproved: true}); err != nil {
+			return err
+		}
+		// Sites a person saw in the request are liberated for the app.
+		if err := h.allowRequestSites(ctx, req); err != nil {
 			return err
 		}
 		if req.Reason == governance.ReasonNew {

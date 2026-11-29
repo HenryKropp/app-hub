@@ -52,7 +52,8 @@ ORDER BY MAX(last_at) DESC;
 -- name: ListUndecidedSiteUse :many
 -- Sites que algum app tentou e não estão liberados para ele nem proibidos.
 SELECT u.app_id, a.name AS app_name, u.host,
-       SUM(u.connections)::BIGINT AS connections, MAX(u.last_at)::TIMESTAMPTZ AS last_at
+       SUM(u.connections)::BIGINT AS connections, SUM(u.bytes_out)::BIGINT AS bytes_out, SUM(u.bytes_in)::BIGINT AS bytes_in,
+       MAX(u.last_at)::TIMESTAMPTZ AS last_at
 FROM app_site_use u
 JOIN apps a ON a.id = u.app_id
 LEFT JOIN app_security s ON s.app_id = u.app_id
@@ -63,3 +64,6 @@ ORDER BY MAX(u.last_at) DESC;
 
 -- name: DeleteSiteUseBefore :execrows
 DELETE FROM app_site_use WHERE day < sqlc.arg(day);
+
+-- name: ListAllowedSitesByApp :many
+SELECT app_id, external_domains FROM app_security WHERE cardinality(external_domains) > 0;
