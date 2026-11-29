@@ -84,10 +84,11 @@ func (h *Handler) slug() string {
 	return "principal"
 }
 
-// ssoCompany is the company handler that linked domain, or nil.
-func (h *Handler) ssoCompany(ctx context.Context, domain string) (*Handler, error) {
+// ssoCompany is the company handler that linked domain, or nil. strict is
+// for linking (see WorkspaceOptions.SSOCompany).
+func (h *Handler) ssoCompany(ctx context.Context, domain string, strict bool) (*Handler, error) {
 	if h.workspace != nil && h.workspace.SSOCompany != nil {
-		return h.workspace.SSOCompany(ctx, domain)
+		return h.workspace.SSOCompany(ctx, domain, strict)
 	}
 	_, ok, err := h.LinkedDomain(ctx, domain)
 	if err != nil || !ok {
@@ -221,7 +222,7 @@ func (h *Handler) ssoLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
-	owner, err := h.ssoCompany(r.Context(), domain)
+	owner, err := h.ssoCompany(r.Context(), domain, true)
 	if err != nil {
 		internalError(w, "sso company", err)
 		return
@@ -239,8 +240,8 @@ func (h *Handler) ssoLink(w http.ResponseWriter, r *http.Request) {
 }
 
 // ssoSetRequired turns "exigir a conta da empresa" on or off. Turning it on
-// ends, in the same transaction, the password sessions of people with an
-// e-mail in the domain who do not manage people.
+// ends, in the same transaction, the sessions not opened with Microsoft or
+// Google of people with an e-mail in the domain who do not manage people.
 func (h *Handler) ssoSetRequired(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := h.requirePerm(w, r, access.ManagePeople); !ok {
 		return

@@ -11,11 +11,12 @@ UPDATE sso_domains SET required = sqlc.arg(required) WHERE domain = sqlc.arg(dom
 DELETE FROM sso_domains WHERE domain = $1;
 
 -- name: DropRequiredPasswordSessions :execrows
--- When a domain becomes required, password sessions of people with an
--- e-mail in it end, except for those who manage people.
+-- When a domain becomes required, every session of people with an e-mail
+-- in it that did not come from Microsoft/Google ends (password, code,
+-- invitation, reset...), except for those who manage people.
 DELETE FROM sessions s
 USING people p JOIN roles r ON r.id = p.role_id
-WHERE s.person_id = p.id AND s.method = 'password'
+WHERE s.person_id = p.id AND s.method NOT IN ('microsoft', 'google')
   AND right(lower(p.email), length(sqlc.arg(domain)::text) + 1) = '@' || sqlc.arg(domain)::text
   AND NOT ('manage_people' = ANY(r.permissions));
 

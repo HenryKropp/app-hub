@@ -79,13 +79,14 @@ func (q *Queries) DeleteSSODomain(ctx context.Context, domain string) (int64, er
 const dropRequiredPasswordSessions = `-- name: DropRequiredPasswordSessions :execrows
 DELETE FROM sessions s
 USING people p JOIN roles r ON r.id = p.role_id
-WHERE s.person_id = p.id AND s.method = 'password'
+WHERE s.person_id = p.id AND s.method NOT IN ('microsoft', 'google')
   AND right(lower(p.email), length($1::text) + 1) = '@' || $1::text
   AND NOT ('manage_people' = ANY(r.permissions))
 `
 
-// When a domain becomes required, password sessions of people with an
-// e-mail in it end, except for those who manage people.
+// When a domain becomes required, every session of people with an e-mail
+// in it that did not come from Microsoft/Google ends (password, code,
+// invitation, reset...), except for those who manage people.
 func (q *Queries) DropRequiredPasswordSessions(ctx context.Context, domain string) (int64, error) {
 	result, err := q.db.Exec(ctx, dropRequiredPasswordSessions, domain)
 	if err != nil {

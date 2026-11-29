@@ -46,8 +46,19 @@ func TestEntryForgotListsAllCompanies(t *testing.T) {
 		e.h.SetMail(fm)
 	}
 	p.mu.RUnlock()
+	// The e-mail goes out in the background; wait for it before looking.
+	ask := func(method, path string, body any, status int) []byte {
+		t.Helper()
+		raw := b.want(method, path, body, status)
+		p.mu.RLock()
+		for _, e := range p.entries {
+			e.h.WaitMail()
+		}
+		p.mu.RUnlock()
+		return raw
+	}
 
-	raw := b.want("POST", "/api/entry/password/forgot", map[string]string{"email": " Ana@X.com "}, 200)
+	raw := ask("POST", "/api/entry/password/forgot", map[string]string{"email": " Ana@X.com "}, 200)
 	if !strings.Contains(string(raw), "Se houver uma conta com esse e-mail") {
 		t.Fatalf("answer %s", raw)
 	}
@@ -61,20 +72,20 @@ func TestEntryForgotListsAllCompanies(t *testing.T) {
 		}
 	}
 	// Unknown e-mail: same answer, no e-mail.
-	raw2 := b.want("POST", "/api/entry/password/forgot", map[string]string{"email": "ninguem@x.com"}, 200)
+	raw2 := ask("POST", "/api/entry/password/forgot", map[string]string{"email": "ninguem@x.com"}, 200)
 	if string(raw2) != string(raw) || len(fm.sent) != 1 {
 		t.Fatalf("unknown answered %s, mails %d", raw2, len(fm.sent))
 	}
 	// The principal itself is included.
-	b.want("POST", "/api/entry/password/forgot", map[string]string{"email": "chefe@x.com"}, 200)
+	ask("POST", "/api/entry/password/forgot", map[string]string{"email": "chefe@x.com"}, 200)
 	if len(fm.sent) != 2 || !strings.Contains(fm.sent[1].text, "http://localhost/redefinir-senha#token=") {
 		t.Fatalf("principal mail %+v", fm.sent)
 	}
 	// A company's own route answers only for that company.
-	b.want("POST", "/w/alfa/api/auth/password/forgot", map[string]string{"email": "ana@x.com"}, 200)
+	ask("POST", "/w/alfa/api/auth/password/forgot", map[string]string{"email": "ana@x.com"}, 200)
 	last := fm.sent[len(fm.sent)-1].text
 	if !strings.Contains(last, "/w/alfa/redefinir-senha") || strings.Contains(last, "/w/bravo/") {
 		t.Fatalf("company mail %s", last)
 	}
-	b.want("POST", "/w/alfa/api/entry/password/forgot", map[string]string{"email": "ana@x.com"}, 403)
+	ask("POST", "/w/alfa/api/entry/password/forgot", map[string]string{"email": "ana@x.com"}, 403)
 }

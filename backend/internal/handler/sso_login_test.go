@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 	"github.com/HenryKropp/app-hub/backend/internal/sso"
@@ -548,7 +549,7 @@ func TestSSOLinkFlow(t *testing.T) {
 	// Another company takes the domain while the manager is at the provider.
 	authURL := link("ocupado.com")
 	other := New(h.q, h.cfg)
-	h.SetWorkspace(WorkspaceOptions{Slug: "principal", SSOCompany: func(ctx context.Context, d string) (*Handler, error) {
+	h.SetWorkspace(WorkspaceOptions{Slug: "principal", SSOCompany: func(ctx context.Context, d string, _ bool) (*Handler, error) {
 		if d == "ocupado.com" {
 			return other, nil
 		}
@@ -593,5 +594,118 @@ func TestCreateWorkspaceWithoutPassword(t *testing.T) {
 	if st := admin.do("POST", "/api/workspaces", map[string]string{"name": "Nova", "slug": "nova-empresa", "password": ""}, &out); st != http.StatusBadRequest ||
 		out.Error != "Para criar outra empresa, crie uma senha antes (Esqueci minha senha) ou use o cadastro na entrada principal." {
 		t.Fatalf("create = %d %q", st, out.Error)
+	}
+}
+
+// inviteToken invites email with the role key and answers the raw token.
+func inviteToken(t *testing.T, admin *client, email, role string) string {
+	t.Helper()
+	var inv struct {
+		URL string `json:"url"`
+	}
+	if st := admin.do("POST", "/api/membership/invitations", map[string]any{"email": email, "role_id": roleIDOf(t, role)}, &inv); st != http.StatusCreated {
+		t.Fatalf("invite %s = %d", email, st)
+	}
+	return inv.URL[strings.Index(inv.URL, "#token=")+len("#token="):]
+}
+
+// A required domain also closes the password path of an invitation, except
+// for a role that manages people; e-mails outside the domain still accept.
+func TestAcceptInvitationRespectsRequiredSSO(t *testing.T) {
+	admin, _, _, _ := ssoTeam(t)
+	linkDomainRow(t, "gexemplo.com", "google")
+	exec(t, `UPDATE sso_domains SET required=TRUE`)
+	accept := func(token string) (int, string) {
+		var out struct {
+			Error string `json:"error"`
+		}
+		st := admin.fresh().do("POST", "/api/entry/invitations/accept", map[string]string{"token": token, "name": "Nova", "password": "senha-forte-1"}, &out)
+		return st, out.Error
+	}
+	if st, msg := accept(inviteToken(t, admin, "nova@exemplo.com", "usuario")); st != http.StatusForbidden || msg != "Sua empresa pede para aceitar o convite com Microsoft." {
+		t.Fatalf("required microsoft accept = %d %q", st, msg)
+	}
+	if st, msg := accept(inviteToken(t, admin, "gil@gexemplo.com", "usuario")); st != http.StatusForbidden || msg != "Sua empresa pede para aceitar o convite com Google." {
+		t.Fatalf("required google accept = %d %q", st, msg)
+	}
+	if n := countRows(t, `SELECT count(*) FROM people WHERE email IN ('nova@exemplo.com','gil@gexemplo.com')`); n != 0 {
+		t.Fatal("refused invitation created a person")
+	}
+	if st, msg := accept(inviteToken(t, admin, "chefe@exemplo.com", "admin")); st != http.StatusCreated {
+		t.Fatalf("manager accept = %d %q", st, msg)
+	}
+	if st, msg := accept(inviteToken(t, admin, "bia@fora.com", "usuario")); st != http.StatusCreated {
+		t.Fatalf("outsider accept = %d %q", st, msg)
+	}
+}
+
+// A manager cannot release the company account of someone with more
+// permissions.
+func TestSSOReleaseRefusedForBiggerRole(t *testing.T) {
+	admin, _, _, _ := ssoTeam(t)
+	setRole(t, "criador", "manage_people")
+	createPersonAs(t, admin, "Bia", "bia@exemplo.com", "criador")
+	bia := admin.fresh()
+	loginAs(t, bia, "bia@exemplo.com")
+	henry := personID(t, "henry@exemplo.com")
+	exec(t, `UPDATE people SET sso_subject='microsoft:tid-1:oid-henry' WHERE id=$1`, henry)
+	var out struct {
+		Error string `json:"error"`
+	}
+	if st := bia.do("POST", fmt.Sprintf("/api/people/%d/sso/release", henry), nil, &out); st != http.StatusForbidden || out.Error != "Você não pode liberar a conta de quem tem mais permissões que você." {
+		t.Fatalf("release bigger = %d %q", st, out.Error)
+	}
+	if n := countRows(t, `SELECT count(*) FROM people WHERE id=$1 AND sso_subject IS NOT NULL`, henry); n != 1 {
+		t.Fatal("subject released")
+	}
+	if !loggedIn(admin) {
+		t.Fatal("henry signed out")
+	}
+	ana := personID(t, "ana@exemplo.com")
+	if st := bia.do("POST", fmt.Sprintf("/api/people/%d/sso/release", ana), nil, nil); st != http.StatusNoContent {
+		t.Fatalf("release ana = %d", st)
+	}
+}
+
+// Linking a domain takes a lock on the domain in the principal database,
+// so two companies linking it at once cannot both pass the check.
+func TestSSOLinkDomainWaitsForDomainLock(t *testing.T) {
+	_, h, _, _ := ssoTeam(t)
+	ctx := context.Background()
+	conn, err := testPool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext('sso_domain:'||$1))`, "nova.com.br"); err != nil {
+		t.Fatal(err)
+	}
+	locked := true
+	defer func() {
+		if locked {
+			conn.Exec(ctx, `SELECT pg_advisory_unlock(hashtext('sso_domain:'||$1))`, "nova.com.br")
+		}
+	}()
+	done := make(chan string, 1)
+	go func() {
+		done <- h.ssoLinkDomain(ctx, sso.Identity{Provider: "microsoft", TenantID: "tid-nova", Domain: "nova.com.br", Email: "henry@nova.com.br"},
+			ssoRequest{Purpose: "link", Domain: "nova.com.br", PersonID: personID(t, "henry@exemplo.com")})
+	}()
+	select {
+	case got := <-done:
+		t.Fatalf("link finished (%s) while another link held the domain", got)
+	case <-time.After(400 * time.Millisecond):
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock(hashtext('sso_domain:'||$1))`, "nova.com.br"); err != nil {
+		t.Fatal(err)
+	}
+	locked = false
+	select {
+	case got := <-done:
+		if got != ssoLinked {
+			t.Fatalf("link = %s", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("link never finished")
 	}
 }

@@ -139,10 +139,19 @@ func (h *Handler) answerForgot(w http.ResponseWriter, r *http.Request, issue fun
 			return
 		}
 		if len(links) > 0 {
-			if err := h.mail.Send(r.Context(), email, "Criar uma senha nova no Ziv", h.resetMailText(links)); err != nil {
-				// Same answer either way: a failure must not reveal the account.
-				slog.Warn("send password reset", "err", err)
-			}
+			// Sent in the background: waiting for the provider would make a real
+			// account answer slower than an unknown one. A failure is only logged
+			// (same answer either way).
+			sender, text := h.mail, h.resetMailText(links)
+			h.mailSends.Add(1)
+			go func() {
+				defer h.mailSends.Done()
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				if err := sender.Send(ctx, email, "Criar uma senha nova no Ziv", text); err != nil {
+					slog.Warn("send password reset", "err", err)
+				}
+			}()
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"message": forgotAnswer})

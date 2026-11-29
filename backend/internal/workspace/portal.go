@@ -521,9 +521,11 @@ func (p *Portal) forgotPassword(ctx context.Context, email string) ([]handler.Re
 }
 
 // ssoCompany is the handler of the ready company that linked domain, or nil.
-// A company that fails to answer stops the search with an error, so a
-// domain is never treated as free because its owner was unreachable.
-func (p *Portal) ssoCompany(ctx context.Context, domain string) (*handler.Handler, error) {
+// strict (linking): a company that fails to answer stops the search with an
+// error, so a domain is never treated as free because its owner was
+// unreachable. Otherwise (sign-in) it is logged and skipped, so one broken
+// company does not block Microsoft/Google sign-in for all the others.
+func (p *Portal) ssoCompany(ctx context.Context, domain string, strict bool) (*handler.Handler, error) {
 	rows, err := p.root.Query(ctx, `SELECT slug FROM public.workspace_registry WHERE ready=TRUE ORDER BY slug`)
 	if err != nil {
 		return nil, err
@@ -538,12 +540,20 @@ func (p *Portal) ssoCompany(ctx context.Context, domain string) (*handler.Handle
 		p.mu.RUnlock()
 		if e == nil {
 			if e = p.load(ctx, slug); e == nil {
-				return nil, errors.New("company not loaded: " + slug)
+				if strict {
+					return nil, errors.New("company not loaded: " + slug)
+				}
+				slog.Error("sso company not loaded", "slug", slug)
+				continue
 			}
 		}
 		_, ok, err := e.h.LinkedDomain(ctx, domain)
 		if err != nil {
-			return nil, fmt.Errorf("sso domain in %s: %w", slug, err)
+			if strict {
+				return nil, fmt.Errorf("sso domain in %s: %w", slug, err)
+			}
+			slog.Error("sso domain", "slug", slug, "err", err)
+			continue
 		}
 		if ok {
 			return e.h, nil

@@ -69,6 +69,8 @@ type Handler struct {
 	credentialKeys *vault.Keyring
 	// mail sends the external link codes; nil = e-mail is off (ADR 045).
 	mail mail.Sender
+	// mailSends counts e-mails still being sent in the background.
+	mailSends sync.WaitGroup
 	// linkLimiter counts code requests on the link address.
 	linkLimiter securityLimiter
 
@@ -90,6 +92,10 @@ func (h *Handler) SetSSOProviders(p map[string]*sso.Provider) { h.ssoProviders =
 func (h *Handler) SetCredentialKeys(k *vault.Keyring) { h.credentialKeys = k }
 
 func (h *Handler) SetMail(m mail.Sender) { h.mail = m }
+
+// WaitMail waits for the e-mails still being sent in the background (tests,
+// shutdown).
+func (h *Handler) WaitMail() { h.mailSends.Wait() }
 
 func New(q *sqlc.Queries, cfg config.Config) *Handler {
 	return &Handler{

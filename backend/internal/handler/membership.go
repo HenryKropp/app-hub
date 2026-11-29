@@ -396,6 +396,14 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "get accepted invitation", err)
 		return
 	}
+	// A required domain also closes the password path of an invitation.
+	if provider, err := h.ssoRequiredForRole(r.Context(), email, roleID); err != nil {
+		internalError(w, "sso required", err)
+		return
+	} else if provider != "" {
+		writeError(w, http.StatusForbidden, "Sua empresa pede para aceitar o convite com "+providerLabel(provider)+".")
+		return
+	}
 	person, err := h.q.WithTx(tx).CreatePerson(r.Context(), sqlc.CreatePersonParams{Name: b.Name, Email: email, PasswordHash: string(hash), RoleID: roleID})
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "23505" {

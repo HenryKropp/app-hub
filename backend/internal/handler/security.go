@@ -30,9 +30,11 @@ type WorkspaceOptions struct {
 	// included) where this e-mail has an account. The e-mail arrives normalized.
 	ForgotPassword func(ctx context.Context, email string) ([]ResetLink, error)
 	// SSOCompany is the company handler whose sso_domains holds domain, or
-	// (nil, nil); the portal looks in every ready company. nil means only
-	// this company is looked at.
-	SSOCompany func(ctx context.Context, domain string) (*Handler, error)
+	// (nil, nil); the portal looks in every ready company. strict (linking)
+	// stops on a company it cannot read, since that one may hold the domain;
+	// otherwise (sign-in) such a company is skipped so it does not block the
+	// others. nil means only this company is looked at.
+	SSOCompany func(ctx context.Context, domain string, strict bool) (*Handler, error)
 	// SSOHome is the principal handler, where Microsoft/Google sign-ins are
 	// stored and the callback lands. nil means this handler.
 	SSOHome func() *Handler

@@ -191,7 +191,12 @@ func TestSSORequireDropsPasswordSessions(t *testing.T) {
 	if st := anaSSO.doUA("Microsoft", "POST", "/api/auth/login", login, nil); st != 200 {
 		t.Fatalf("ana login %d", st)
 	}
+	anaInvite := admin.fresh()
+	if st := anaInvite.doUA("Convite", "POST", "/api/auth/login", login, nil); st != 200 {
+		t.Fatalf("ana login %d", st)
+	}
 	exec(t, `UPDATE sessions SET method='microsoft' WHERE user_agent='Microsoft'`)
+	exec(t, `UPDATE sessions SET method='invite' WHERE user_agent='Convite'`)
 	bia, caio := admin.fresh(), admin.fresh()
 	loginAs(t, bia, "bia@fora.com")
 	loginAs(t, caio, "caio@subexemplo.com")
@@ -201,6 +206,9 @@ func TestSSORequireDropsPasswordSessions(t *testing.T) {
 	}
 	if loggedIn(anaPwd) {
 		t.Fatal("ana's password session should end")
+	}
+	if loggedIn(anaInvite) {
+		t.Fatal("ana's invitation session should end too (only SSO sessions stay)")
 	}
 	if !loggedIn(anaSSO) {
 		t.Fatal("ana's Microsoft session should stay")

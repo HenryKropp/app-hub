@@ -203,3 +203,30 @@ func TestLastLoginAtSet(t *testing.T) {
 		t.Fatal("last_login_at not written")
 	}
 }
+
+// A manager cannot sign out someone with more permissions.
+func TestEndSessionsRefusedForBiggerRole(t *testing.T) {
+	c, _ := newPoolClient(t) // setRole writes through the pool
+	setupAdmin(t, c)
+	setRole(t, "criador", "manage_people")
+	createPersonAs(t, c, "Bia", "bia@exemplo.com", "criador")
+	createPersonAs(t, c, "Ana", "ana@exemplo.com", "usuario")
+	bia, ana := c.fresh(), c.fresh()
+	loginAs(t, bia, "bia@exemplo.com")
+	loginAs(t, ana, "ana@exemplo.com")
+	var out struct {
+		Error string `json:"error"`
+	}
+	if st := bia.do("POST", fmt.Sprintf("/api/people/%d/sessions/end", personID(t, "henry@exemplo.com")), nil, &out); st != http.StatusForbidden || out.Error != "Você não pode encerrar as sessões de quem tem mais permissões que você." {
+		t.Fatalf("end bigger = %d %q", st, out.Error)
+	}
+	if !loggedIn(c) {
+		t.Fatal("the admin was signed out")
+	}
+	if st := bia.do("POST", fmt.Sprintf("/api/people/%d/sessions/end", personID(t, "ana@exemplo.com")), nil, nil); st != http.StatusNoContent {
+		t.Fatalf("end ana = %d", st)
+	}
+	if loggedIn(ana) {
+		t.Fatal("Ana still signed in")
+	}
+}

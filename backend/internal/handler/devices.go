@@ -110,7 +110,8 @@ func (h *Handler) endMyOtherSessions(w http.ResponseWriter, r *http.Request) {
 // endPersonSessionsRoute signs a person out of every browser. Computers and
 // Claude connections stay (that is what "desativar" is for).
 func (h *Handler) endPersonSessionsRoute(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := h.requirePerm(w, r, access.ManagePeople); !ok {
+	_, acc, ok := h.requirePerm(w, r, access.ManagePeople)
+	if !ok {
 		return
 	}
 	id, ok := pathID(r)
@@ -118,11 +119,7 @@ func (h *Handler) endPersonSessionsRoute(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "Pessoa não encontrada.")
 		return
 	}
-	if _, err := h.q.GetPerson(r.Context(), id); errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "Pessoa não encontrada.")
-		return
-	} else if err != nil {
-		internalError(w, "get person", err)
+	if !h.mayActOnPerson(w, r.Context(), acc, id, "Você não pode encerrar as sessões de quem tem mais permissões que você.") {
 		return
 	}
 	if err := h.q.InTx(r.Context(), func(q *sqlc.Queries) error {
@@ -135,4 +132,30 @@ func (h *Handler) endPersonSessionsRoute(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// mayActOnPerson says whether the caller may act on person id (sign out,
+// release the company account): the person exists and has no permission
+// the caller lacks (the holdsAll rule of disable and role change). On
+// refusal it has already answered w (404, or 403 with refused).
+func (h *Handler) mayActOnPerson(w http.ResponseWriter, ctx context.Context, acc *access.Person, id int64, refused string) bool {
+	p, err := h.q.GetPerson(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "Pessoa não encontrada.")
+		return false
+	}
+	if err != nil {
+		internalError(w, "get person", err)
+		return false
+	}
+	role, err := h.q.GetRole(ctx, p.RoleID)
+	if err != nil {
+		internalError(w, "get role", err)
+		return false
+	}
+	if !holdsAll(acc, role.Permissions) {
+		writeError(w, http.StatusForbidden, refused)
+		return false
+	}
+	return true
 }

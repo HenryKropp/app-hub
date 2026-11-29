@@ -202,7 +202,7 @@ func (h *Handler) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		redirectTo(w, back+"?sso="+outcome)
 		return
 	}
-	company, err := h.ssoCompany(ctx, id.Domain)
+	company, err := h.ssoCompany(ctx, id.Domain, false)
 	if err != nil {
 		slog.Error("sso company", "err", err)
 		fail(start, back, ssoFailed)
@@ -384,7 +384,25 @@ func (h *Handler) ssoLinkDomain(ctx context.Context, id sso.Identity, req ssoReq
 	if id.Domain != req.Domain {
 		return ssoDomainDifferent
 	}
-	owner, err := h.ssoCompany(ctx, req.Domain)
+	// Each company keeps its sso_domains in its own schema, so no unique
+	// index stops two companies linking the same domain at once (both would
+	// pass the check below before either inserts). A transaction-scoped
+	// advisory lock on the domain, taken in the principal's database (the SSO
+	// home; advisory locks are per database, shared by every company schema),
+	// serializes check + upsert: the second link waits until the first has
+	// written, then sees the domain taken. The lock ends with the deferred
+	// rollback, after the upsert (autocommit on the company pool) is done.
+	lock, err := h.ssoHome().membershipTx(ctx)
+	if err != nil {
+		slog.Error("sso link lock tx", "err", err)
+		return ssoFailed
+	}
+	defer lock.Rollback(ctx)
+	if _, err := lock.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('sso_domain:'||$1))`, req.Domain); err != nil {
+		slog.Error("sso link lock", "err", err)
+		return ssoFailed
+	}
+	owner, err := h.ssoCompany(ctx, req.Domain, true)
 	if err != nil {
 		slog.Error("sso link owner", "err", err)
 		return ssoFailed
@@ -405,7 +423,13 @@ func (h *Handler) ssoLinkDomain(ctx context.Context, id sso.Identity, req ssoReq
 // instead of a password, or "". People who manage people, and people whose
 // e-mail is outside the domain, keep the password.
 func (h *Handler) ssoRequiredProvider(ctx context.Context, p sqlc.Person) (string, error) {
-	email := strings.ToLower(strings.TrimSpace(p.Email))
+	return h.ssoRequiredForRole(ctx, p.Email, p.RoleID)
+}
+
+// ssoRequiredForRole is ssoRequiredProvider for an e-mail and role that may
+// not be a person yet (an invitation being accepted).
+func (h *Handler) ssoRequiredForRole(ctx context.Context, email string, roleID int64) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
 	at := strings.LastIndexByte(email, '@')
 	if at < 0 {
 		return "", nil
@@ -414,7 +438,7 @@ func (h *Handler) ssoRequiredProvider(ctx context.Context, p sqlc.Person) (strin
 	if err != nil || !ok || !d.Required {
 		return "", err
 	}
-	role, err := h.q.GetRole(ctx, p.RoleID)
+	role, err := h.q.GetRole(ctx, roleID)
 	if err != nil {
 		return "", err
 	}
@@ -427,12 +451,16 @@ func (h *Handler) ssoRequiredProvider(ctx context.Context, p sqlc.Person) (strin
 // ssoRelease lets the person's e-mail be bound to a new company account
 // (e.g. the account was recreated) and ends the person's sessions.
 func (h *Handler) ssoRelease(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := h.requirePerm(w, r, access.ManagePeople); !ok {
+	_, acc, ok := h.requirePerm(w, r, access.ManagePeople)
+	if !ok {
 		return
 	}
 	id, ok := pathID(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "Pessoa não encontrada.")
+		return
+	}
+	if !h.mayActOnPerson(w, r.Context(), acc, id, "Você não pode liberar a conta de quem tem mais permissões que você.") {
 		return
 	}
 	errNotFound := errors.New("not found")

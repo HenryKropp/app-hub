@@ -2,9 +2,12 @@ package handler
 
 import (
 	"context"
+	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 var resetTokenRe = regexp.MustCompile(`/redefinir-senha#token=([A-Za-z0-9_-]+)`)
@@ -256,5 +259,42 @@ func TestSSOOnlyPersonCreatesPasswordByReset(t *testing.T) {
 	var lo loginOut
 	if st := ana.do("POST", "/api/auth/login", map[string]string{"email": "ana@exemplo.com", "password": "senha-nova-22"}, &lo); st != 200 || lo.Email != "ana@exemplo.com" {
 		t.Fatalf("login = %d %+v", st, lo)
+	}
+}
+
+// slowMail takes its time, like a slow e-mail provider.
+type slowMail struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (s *slowMail) Send(_ context.Context, to, _, _ string) error {
+	time.Sleep(500 * time.Millisecond)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, to)
+	return nil
+}
+
+// The forgot answer must not wait for the e-mail: otherwise a real account
+// answers slower than an unknown one and the timing reveals it.
+func TestForgotDoesNotWaitForMail(t *testing.T) {
+	_, ana, h, _ := codeTeam(t)
+	sm := &slowMail{}
+	h.mail = sm
+	start := time.Now()
+	resp, err := http.Post(ana.srv.URL+"/api/auth/password/forgot", "application/json", strings.NewReader(`{"email":"ana@exemplo.com"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if took := time.Since(start); resp.StatusCode != 200 || took > 300*time.Millisecond {
+		t.Fatalf("forgot = %d in %v (must not wait for the e-mail)", resp.StatusCode, took)
+	}
+	h.WaitMail()
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if len(sm.sent) != 1 || sm.sent[0] != "ana@exemplo.com" {
+		t.Fatalf("mail %v", sm.sent)
 	}
 }

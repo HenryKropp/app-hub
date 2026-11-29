@@ -68,6 +68,8 @@ type client struct {
 	t   *testing.T
 	srv *httptest.Server
 	c   *http.Client
+	// h, when known, lets do wait for e-mails sent in the background.
+	h *Handler
 }
 
 func newClient(t *testing.T, devMode bool) *client {
@@ -87,14 +89,15 @@ func newClientWithConfig(t *testing.T, cfg config.Config) *client {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	New(sqlc.New(tx), cfg).Register(mux)
+	h := New(sqlc.New(tx), cfg)
+	h.Register(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(func() {
 		srv.Close()
 		_ = tx.Rollback(ctx)
 	})
 	jar, _ := cookiejar.New(nil)
-	return &client{t: t, srv: srv, c: &http.Client{Jar: jar}}
+	return &client{t: t, srv: srv, c: &http.Client{Jar: jar}, h: h}
 }
 
 func (c *client) do(method, path string, body any, out any) int {
@@ -114,6 +117,9 @@ func (c *client) do(method, path string, body any, out any) int {
 		c.t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if c.h != nil {
+		c.h.WaitMail()
+	}
 	if out != nil {
 		_ = json.NewDecoder(resp.Body).Decode(out)
 	}
@@ -123,7 +129,7 @@ func (c *client) do(method, path string, body any, out any) int {
 // fresh returns a second client (new cookie jar) against the same server.
 func (c *client) fresh() *client {
 	jar, _ := cookiejar.New(nil)
-	return &client{t: c.t, srv: c.srv, c: &http.Client{Jar: jar}}
+	return &client{t: c.t, srv: c.srv, c: &http.Client{Jar: jar}, h: c.h}
 }
 
 const testSetupCode = "codigo-de-teste"
@@ -160,7 +166,7 @@ func newPoolClient(t *testing.T) (*client, *Handler) {
 		truncate()
 	})
 	jar, _ := cookiejar.New(nil)
-	return &client{t: t, srv: srv, c: &http.Client{Jar: jar}}, h
+	return &client{t: t, srv: srv, c: &http.Client{Jar: jar}, h: h}, h
 }
 
 // agent sends a request as an agent (Bearer token, no cookies).
@@ -184,6 +190,9 @@ func (c *client) agent(method, path, token string, body any, out any) int {
 		c.t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if c.h != nil {
+		c.h.WaitMail()
+	}
 	if out != nil {
 		_ = json.NewDecoder(resp.Body).Decode(out)
 	}
