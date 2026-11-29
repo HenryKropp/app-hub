@@ -46,6 +46,7 @@ type Config struct {
 	// SharedDataDirExplicit is true when SHARED_DATA_DIR was set (no adoption).
 	SharedDataDirExplicit bool
 	ContainerEngine       string // CONTAINER_ENGINE
+	PorteiroImage         string // PORTEIRO_IMAGE: the exit gate box (ADR 051)
 
 	// Screen apps per company (ADR 025). The principal company has no
 	// per-company limits; the server-wide ones apply to every company.
@@ -116,6 +117,7 @@ func Load() (Config, error) {
 	cfg.SharedDataDir = envOr("SHARED_DATA_DIR", filepath.Join(home, ".local", "share", "ziv", "shared"))
 	cfg.SharedDataDirExplicit = os.Getenv("SHARED_DATA_DIR") != ""
 	cfg.ContainerEngine = envOr("CONTAINER_ENGINE", "podman")
+	cfg.PorteiroImage = envOr("PORTEIRO_IMAGE", "localhost/ziv/porteiro:latest")
 	cfg.SharedAppsPerCompany = envInt("SHARED_APPS_PER_COMPANY", 5)
 	cfg.SharedAppMaxMemoryMB = envInt("SHARED_APP_MAX_MEMORY_MB", 256)
 	cfg.SharedAppsMaxRunning = envInt("SHARED_APPS_MAX_RUNNING", 2)
@@ -154,7 +156,7 @@ func (c Config) redacted() map[string]any {
 		"ResendAPIKey": hide(c.ResendAPIKey), "MailFrom": c.MailFrom,
 		"AppsDBAdminURL": hideURLPassword(c.AppsDBAdminURL), "AppsDBHost": c.AppsDBHost,
 		"AppsDBContainer": c.AppsDBContainer, "SharedDomain": c.SharedDomain,
-		"SharedDataDir": c.SharedDataDir, "ContainerEngine": c.ContainerEngine,
+		"SharedDataDir": c.SharedDataDir, "ContainerEngine": c.ContainerEngine, "PorteiroImage": c.PorteiroImage,
 		"SharedAppsPerCompany": c.SharedAppsPerCompany, "SharedAppMaxMemoryMB": c.SharedAppMaxMemoryMB,
 		"SharedAppsMaxRunning": c.SharedAppsMaxRunning, "SharedAppsMemoryBudgetMB": c.SharedAppsMemoryBudgetMB,
 	}

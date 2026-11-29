@@ -157,7 +157,13 @@ func startShared(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) sha
 	}
 	// Exec (pg_dump/pg_restore) may enter the Hub's own Postgres container;
 	// everything else stays limited to containers labelled by the Hub.
-	eng := engine.NewPodman(cfg.ContainerEngine, engine.WithExecAllowed(cfg.AppsDBContainer))
+	// The porteiro shares a folder with the Ziv: site rules, its access log
+	// and the token of the way in (ADR 051).
+	porteiroDir := filepath.Join(cfg.SharedDataDir, "porteiro")
+	eng := engine.NewPodman(cfg.ContainerEngine, engine.WithExecAllowed(cfg.AppsDBContainer),
+		engine.WithPorteiro(cfg.PorteiroImage, porteiroDir))
+	sites := deploy.NewSiteLog(porteiroDir)
+	go sites.Run(ctx)
 	adminPool := pool
 	if cfg.AppsDBAdminURL != cfg.DatabaseURL {
 		if adminPool, err = pgxpool.New(ctx, cfg.AppsDBAdminURL); err != nil {
@@ -182,5 +188,6 @@ func startShared(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) sha
 	}
 	return sharedrun.Deps{Engine: eng, AdminPool: adminPool, DBHost: cfg.AppsDBHost, DBContainer: cfg.AppsDBContainer, DBAdminUser: adminUser,
 		Vault: v, DataRoot: cfg.SharedDataDir, Domain: cfg.SharedDomain, Scheme: scheme, Secure: cfg.SecureCookies(),
-		MaxApps: cfg.SharedAppsPerCompany, MaxMemoryMB: cfg.SharedAppMaxMemoryMB}
+		MaxApps: cfg.SharedAppsPerCompany, MaxMemoryMB: cfg.SharedAppMaxMemoryMB,
+		PorteiroDir: porteiroDir, Sites: sites}
 }

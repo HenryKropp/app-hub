@@ -1,6 +1,7 @@
 package sharedrun
 
 import (
+	"slices"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -27,6 +28,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/shared/deploy"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/deploy/deploytest"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/engine"
+	"github.com/HenryKropp/app-hub/backend/internal/shared/porteiro"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/gateway"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/supervisor"
 	"github.com/HenryKropp/app-hub/backend/internal/vault"
@@ -160,7 +162,8 @@ func TestTwoCompaniesSameAppID(t *testing.T) {
 	router := gateway.NewRouter("localhost:8080")
 	d := Deps{Engine: fake, NewDBs: func(p string) appdb.DBs { f := appdb.NewFake(); f.Prefix = p; return f },
 		Router: router, Group: supervisor.NewGroup(fake), Vault: v, DataRoot: root, Domain: "localhost:8080", Scheme: "http",
-		MaxApps: 2, MaxMemoryMB: 256, HealthTimeout: time.Second}
+		MaxApps: 2, MaxMemoryMB: 256, HealthTimeout: time.Second,
+		PorteiroDir: filepath.Join(root, "porteiro"), Sites: deploy.NewSiteLog(filepath.Join(root, "porteiro"))}
 	companies := map[string]workspace.Company{}
 	services := map[string]*deploy.Service{}
 	portal, err := workspace.New(ctx, pool, cfg, workspace.WithShared(func(c workspace.Company, h *handler.Handler) {
@@ -240,6 +243,20 @@ func TestTwoCompaniesSameAppID(t *testing.T) {
 	}
 	if n := dbName(t, teste.Pool); n != "app_"+key+"_1" {
 		t.Fatal(n)
+	}
+
+	// Each company's box has its porteiro rules, and allowing a site there
+	// rewrites them (the handler got the egress control).
+	b.want("POST", "/w/teste/api/apps/1/sites/allow", map[string]string{"host": "api.x.com"}, 200)
+	rules, err := porteiro.LoadRules(filepath.Join(root, "porteiro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rules["ziv-apps-1"]; !ok {
+		t.Fatalf("principal rules: %v", rules)
+	}
+	if f := rules["ziv-apps-"+key+"-1"]; f.Workspace != key || !slices.Contains(f.Allowed, "api.x.com") {
+		t.Fatalf("teste rules: %+v", f)
 	}
 
 	// Each address reaches its own company's gateway.

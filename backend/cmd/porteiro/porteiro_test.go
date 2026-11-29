@@ -53,7 +53,7 @@ func listen(t *testing.T) net.Listener {
 func start(t *testing.T, subnet, dbTarget string) *harness {
 	t.Helper()
 	dir := t.TempDir()
-	if err := porteiro.WriteRules(dir, "ziv-apps-1", porteiro.RulesFile{AppID: 1, Subnet: subnet, AppIP: "127.0.0.1", Block: true, Allowed: []string{"a.com"}}); err != nil {
+	if err := porteiro.WriteRules(dir, "ziv-apps-1", porteiro.RulesFile{AppID: 1, Subnet: subnet, Block: true, Allowed: []string{"a.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, "token"), []byte("segredo-do-ziv\n"), 0o600)
@@ -62,7 +62,7 @@ func start(t *testing.T, subnet, dbTarget string) *harness {
 	cfg := config{Dir: dir, DBTarget: dbTarget, TokenFile: filepath.Join(dir, "token"), Reload: 30 * time.Millisecond}
 	go serve(ctx, cfg, lp, ld, le)
 	t.Cleanup(func() { cancel(); time.Sleep(50 * time.Millisecond) }) // let the last log line land
-	time.Sleep(50 * time.Millisecond) // first load
+	time.Sleep(50 * time.Millisecond)                                 // first load
 	return &harness{dir: dir, proxy: lp.Addr().String(), db: ld.Addr().String(), entry: le.Addr().String(), cancel: cancel}
 }
 
@@ -168,7 +168,7 @@ func TestDBRelayUnknownSource(t *testing.T) {
 
 func TestEntry(t *testing.T) {
 	target := echo(t)
-	h := start(t, "10.0.0.0/8", target)
+	h := start(t, "127.0.0.1/32", target) // the box network: 127.0.0.1 is in it, 127.0.0.2 is not
 	_, port, _ := net.SplitHostPort(target)
 	if _, code := connect(t, h.entry, "127.0.0.1:"+port, ""); code != 403 {
 		t.Fatalf("no token %d", code)

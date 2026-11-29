@@ -28,7 +28,6 @@ type RulesFile struct {
 	AppID     int64    `json:"app_id"`
 	Test      bool     `json:"test"`
 	Subnet    string   `json:"subnet"` // the network's range: who is asking
-	AppIP     string   `json:"app_ip"` // the box's address, for the way in
 	Block     bool     `json:"block"`
 	Allowed   []string `json:"allowed"`
 	Forbidden []string `json:"forbidden"`

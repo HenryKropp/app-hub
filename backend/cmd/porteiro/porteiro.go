@@ -45,7 +45,6 @@ type network struct {
 // state is what the last reload found.
 type state struct {
 	networks []network
-	appIPs   map[string]bool
 	token    []byte
 }
 
@@ -60,19 +59,27 @@ func (p *porter) reload() {
 		log.Printf("porteiro: regras: %v", err)
 		return
 	}
-	s := &state{appIPs: map[string]bool{}}
+	s := &state{}
 	for name, f := range all {
 		if _, n, err := net.ParseCIDR(f.Subnet); err == nil {
 			s.networks = append(s.networks, network{name: name, subnet: n, file: f})
-		}
-		if ip := net.ParseIP(f.AppIP); ip != nil {
-			s.appIPs[ip.String()] = true
 		}
 	}
 	if b, err := os.ReadFile(p.cfg.TokenFile); err == nil {
 		s.token = []byte(strings.TrimSpace(string(b)))
 	}
 	p.state.Store(s)
+}
+
+// boxIP says whether ip is on an app network: the way in leads only there
+// (during an update two boxes share the network, so any address on it).
+func (s *state) boxIP(ip net.IP) bool {
+	for _, n := range s.networks {
+		if n.subnet.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // find says which app network an address belongs to.
@@ -151,7 +158,7 @@ func (p *porter) entry(c net.Conn) {
 	host, _, herr := net.SplitHostPort(req.Host)
 	ip := net.ParseIP(host)
 	if req.Method != http.MethodConnect || s == nil || len(s.token) == 0 ||
-		subtle.ConstantTimeCompare(got, s.token) != 1 || herr != nil || ip == nil || !s.appIPs[ip.String()] {
+		subtle.ConstantTimeCompare(got, s.token) != 1 || herr != nil || ip == nil || !s.boxIP(ip) {
 		deny(c, http.StatusForbidden)
 		return
 	}

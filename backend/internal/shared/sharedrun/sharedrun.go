@@ -35,7 +35,9 @@ type Deps struct {
 	MaxApps, MaxMemoryMB             int // per company other than the principal
 	Slots                            *deploy.Slots
 	Enabled                          func(ctx context.Context, slug string) bool
-	HealthTimeout                    time.Duration // 0 = the service's default
+	HealthTimeout                    time.Duration   // 0 = the service's default
+	PorteiroDir                      string          // the porteiro's shared folder; "" = no site rules written
+	Sites                            *deploy.SiteLog // reads the porteiro's log into each company; nil = not read
 }
 
 // Attach builds company c's shared-app parts and plugs them into h.
@@ -55,7 +57,7 @@ func (d Deps) attach(c workspace.Company, h *handler.Handler) *deploy.Service {
 	dataDir := t.DataDir(d.DataRoot)
 	enabled := func(ctx context.Context) bool { return d.Enabled == nil || d.Enabled(ctx, t.Slug) }
 	opt := deploy.Options{DataDir: dataDir, Domain: t.AppsDomain(d.Domain), Scheme: d.Scheme, HealthTimeout: d.HealthTimeout,
-		Tenant: t, Slots: d.Slots, Enabled: enabled}
+		Tenant: t, Slots: d.Slots, Enabled: enabled, PorteiroDir: d.PorteiroDir}
 	if !t.Principal() {
 		opt.FolderRoot = filepath.Join(dataDir, "code")
 		opt.MaxApps, opt.MaxMemoryMB = d.MaxApps, d.MaxMemoryMB
@@ -63,6 +65,10 @@ func (d Deps) attach(c workspace.Company, h *handler.Handler) *deploy.Service {
 	q := sqlc.New(c.Pool)
 	svc := deploy.New(q, eng, dbs, d.Vault, opt)
 	svc.SealOldBackups(context.Background())
+	if d.Sites != nil {
+		d.Sites.Add(t.Key, q)
+	}
+	h.SetEgress(svc)
 	sup := supervisor.New(q, eng, svc)
 	gw := gateway.New(t.AppsDomain(d.Domain), c.BaseURL, d.Secure, h.GatewayBackend())
 	h.SetShared(handler.Shared{Svc: svc, Sup: sup, Vault: d.Vault, DBs: dbs, Eng: eng, Codes: gw.Codes, DataDir: dataDir})

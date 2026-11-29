@@ -13,7 +13,7 @@ import (
 
 func TestRulesRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	f := RulesFile{Workspace: "w0123456789a", AppID: 12, Subnet: "10.89.1.0/24", AppIP: "10.89.1.5", Block: true,
+	f := RulesFile{Workspace: "w0123456789a", AppID: 12, Subnet: "10.89.1.0/24", Block: true,
 		Allowed: []string{"api.x.com"}, Forbidden: []string{"wetransfer.com"}}
 	if err := WriteRules(dir, "ziv-apps-w0123456789a-12", f); err != nil {
 		t.Fatal(err)

@@ -92,3 +92,15 @@ func TestOldSecretKeys(t *testing.T) {
 		t.Fatalf("old key printed: %s", s)
 	}
 }
+
+func TestPorteiroImage(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("PORTEIRO_IMAGE", "")
+	if cfg, _ := Load(); cfg.PorteiroImage != "localhost/ziv/porteiro:latest" {
+		t.Errorf("default %q", cfg.PorteiroImage)
+	}
+	t.Setenv("PORTEIRO_IMAGE", "localhost/ziv/porteiro:v2")
+	if cfg, _ := Load(); cfg.PorteiroImage != "localhost/ziv/porteiro:v2" {
+		t.Errorf("set %q", cfg.PorteiroImage)
+	}
+}
