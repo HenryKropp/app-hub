@@ -22,7 +22,8 @@ import (
 var testPool *pgxpool.Pool
 
 // testDatabaseName is where handler tests run, next to the development database.
-const testDatabaseName = "apphub_test"
+// APPHUB_TEST_DB_SUFFIX lets two checkouts run the suite at the same time.
+var testDatabaseName = "apphub_test" + os.Getenv("APPHUB_TEST_DB_SUFFIX")
 
 func TestMain(m *testing.M) {
 	url := os.Getenv("DATABASE_URL")

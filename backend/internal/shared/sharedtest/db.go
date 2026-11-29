@@ -44,6 +44,8 @@ func Pool(ctx context.Context, name string) (*pgxpool.Pool, error) {
 	if dev == "" {
 		return nil, nil
 	}
+	// APPHUB_TEST_DB_SUFFIX lets two checkouts run the suite at the same time.
+	name += os.Getenv("APPHUB_TEST_DB_SUFFIX")
 	if !safeDBName.MatchString(name) {
 		return nil, fmt.Errorf("sharedtest: invalid database name %q", name)
 	}

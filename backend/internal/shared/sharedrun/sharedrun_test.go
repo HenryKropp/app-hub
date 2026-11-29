@@ -33,7 +33,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/workspace"
 )
 
-const testDB = "apphub_test_sharedrun"
+var testDB = "apphub_test_sharedrun" + os.Getenv("APPHUB_TEST_DB_SUFFIX")
 const setupCode = "test-setup-code"
 
 // freshDB empties the sharedrun test database (its own, never the dev one)
