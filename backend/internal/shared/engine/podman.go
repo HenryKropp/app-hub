@@ -22,6 +22,10 @@ var envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 type Podman struct {
 	bin       string
 	execAllow map[string]bool
+
+	porteiroImage string    // WithPorteiro
+	porteiroDir   string    // folder shared with the porteiro
+	entradas      *Entradas // local doors to blocked boxes
 }
 
 // Option configures NewPodman.
@@ -186,11 +190,7 @@ func (p *Podman) ensureNetwork(ctx context.Context, name string, labels map[stri
 	if err != nil || ok {
 		return err
 	}
-	args := []string{"network", "create", "--label", Label + "=" + appLabel}
-	if key := WorkspaceOf(labels); key != "" {
-		args = append(args, "--label", WorkspaceLabel+"="+key)
-	}
-	_, err = p.run(ctx, shortTimeout, nil, append(args, "-o", "isolate=true", "--", name)...)
+	_, err = p.run(ctx, shortTimeout, nil, networkCreateArgs(name, labels, false)...)
 	if err != nil {
 		if again, xerr := p.exists(ctx, "network", "exists", name); xerr == nil && again {
 			return nil // created at the same time by the app's other box
@@ -217,6 +217,8 @@ func (p *Podman) RemoveNetwork(ctx context.Context, name string) error {
 		slog.Error("podman: refused to remove a network without the Hub label", "network", name)
 		return errors.New("recusado: esta rede não é do Ziv")
 	}
+	// The porteiro is on every app network; it leaves before the network goes.
+	_, _ = p.run(ctx, shortTimeout, nil, "network", "disconnect", "-f", "--", name, PorteiroName)
 	_, err = p.run(ctx, shortTimeout, nil, "network", "rm", "--", name)
 	if err != nil && strings.Contains(strings.ToLower(err.Error()), "network not found") {
 		return nil
@@ -308,12 +310,16 @@ func (p *Podman) Start(ctx context.Context, s StartSpec) (string, error) {
 // Linux capabilities, cannot gain privileges (setuid) and may run at most
 // 256 processes, so a broken or hostile app cannot fork-bomb the server.
 func startArgs(s StartSpec, envFile string) []string {
-	args := []string{"run", "-d", "--name", s.Name, "--network", s.Network,
-		"--add-host", "host.containers.internal:host-gateway",
-		"-p", fmt.Sprintf("127.0.0.1::%d", s.Port),
-		"--memory", fmt.Sprintf("%dm", s.MemoryMB), "--cpus", strconv.FormatFloat(s.CPUs, 'f', 2, 64),
+	args := []string{"run", "-d", "--name", s.Name, "--network", s.Network}
+	if s.Egress != nil && s.Egress.Block {
+		// No way out but the porteiro, and the Ziv comes in through it too.
+		args = append(args, "--label", EntradaLabel+"=porteiro", "--label", PortLabel+"="+strconv.Itoa(s.Port))
+	} else {
+		args = append(args, "--add-host", "host.containers.internal:host-gateway", "-p", fmt.Sprintf("127.0.0.1::%d", s.Port))
+	}
+	args = append(args, "--memory", fmt.Sprintf("%dm", s.MemoryMB), "--cpus", strconv.FormatFloat(s.CPUs, 'f', 2, 64),
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "256",
-		"--env-file", envFile}
+		"--env-file", envFile)
 	if s.DataDir != "" {
 		args = append(args, "-v", s.DataDir+":/data:Z")
 	}
@@ -335,6 +341,9 @@ func (p *Podman) Remove(ctx context.Context, id string) error {
 			return nil
 		}
 		return err
+	}
+	if p.entradas != nil {
+		p.entradas.Close(id)
 	}
 	_, err := p.run(ctx, shortTimeout, nil, "rm", "-f", "--ignore", "--", id)
 	if errors.Is(err, ErrNotFound) {
@@ -373,22 +382,52 @@ func (p *Podman) Inspect(ctx context.Context, id string) (State, error) {
 		}
 		return State{}, err
 	}
-	return parseInspect(out, 0)
+	return p.stateOf(ctx, id, out)
+}
+
+// stateOf reads `podman inspect`; a box reached through the porteiro gets
+// the local door's port as HostPort.
+func (p *Podman) stateOf(ctx context.Context, id string, raw []byte) (State, error) {
+	st, labels, err := parseInspectFull(raw, 0)
+	if err != nil || !st.Exists || labels[EntradaLabel] != "porteiro" {
+		return st, err
+	}
+	st.HostPort = 0
+	port, _ := strconv.Atoi(labels[PortLabel])
+	if p.entradas == nil || st.IP == "" || port <= 0 || !st.Running {
+		return st, nil
+	}
+	hp, err := p.entradas.Port(ctx, id, st.IP, port)
+	if err != nil {
+		slog.Warn("podman: entrada", "id", id, "err", err)
+		return st, nil
+	}
+	st.HostPort = hp
+	return st, nil
 }
 
 // parseInspect reads `podman inspect`. port 0 = the first published port.
 func parseInspect(raw []byte, port int) (State, error) {
+	st, _, err := parseInspectFull(raw, port)
+	return st, err
+}
+
+func parseInspectFull(raw []byte, port int) (State, map[string]string, error) {
 	var v []struct {
 		State struct {
 			Running  bool
 			ExitCode int
 		}
+		Config struct {
+			Labels map[string]string
+		}
 		NetworkSettings struct {
-			Ports map[string][]struct{ HostPort string }
+			Ports    map[string][]struct{ HostPort string }
+			Networks map[string]struct{ IPAddress string }
 		}
 	}
 	if err := json.Unmarshal(raw, &v); err != nil || len(v) == 0 {
-		return State{}, err
+		return State{}, nil, err
 	}
 	st := State{Exists: true, Running: v[0].State.Running, ExitCode: v[0].State.ExitCode}
 	for k, binds := range v[0].NetworkSettings.Ports {
@@ -397,7 +436,12 @@ func parseInspect(raw []byte, port int) (State, error) {
 			break
 		}
 	}
-	return st, nil
+	for name, n := range v[0].NetworkSettings.Networks {
+		if HubNetwork(name) && n.IPAddress != "" {
+			st.IP = n.IPAddress
+		}
+	}
+	return st, v[0].Config.Labels, nil
 }
 
 func (p *Podman) Stats(ctx context.Context, ids []string) ([]Usage, error) {

@@ -100,6 +100,28 @@ var networkRe = func() *regexp.Regexp {
 func HubNetwork(name string) bool { return networkRe.MatchString(name) }
 
 var ErrUnavailable = errors.New("o servidor de apps não está disponível")
+
+// ErrPorteiro: the box every app's internet goes through is not running.
+var ErrPorteiro = errors.New("O porteiro de saída do servidor não está funcionando; com a trava de sites ligada o app não liga.")
+
+// The porteiro (ADR 049) and the labels it reads on app boxes.
+const (
+	PorteiroName = "ziv-porteiro"
+	InfraLabel   = "ziv.infra"   // =porteiro on the porteiro box (never Label)
+	EntradaLabel = "ziv.entrada" // =porteiro: the box is reached through the porteiro
+	PortLabel    = "ziv.port"    // the box's port, for the way in
+	PorteiroPort = 3130          // the way in, published on 127.0.0.1
+)
+
+// Egress is how an app box reaches the internet: through the porteiro, at
+// PorteiroIP on the box's network (range Subnet). Block = the network has no
+// other way out.
+type Egress struct {
+	Block      bool
+	PorteiroIP string
+	Subnet     string
+}
+
 var ErrNotFound = errors.New("caixa não encontrada")
 
 type BuildSpec struct {
@@ -117,15 +139,17 @@ type StartSpec struct {
 	Port     int               // porta dentro da caixa
 	MemoryMB int
 	CPUs     float64
-	DataDir  string // pasta no servidor montada em /data
-	Network  string // AppNetwork(app_id); criada se não existe
+	DataDir  string  // pasta no servidor montada em /data
+	Network  string  // AppNetwork(app_id); criada se não existe
+	Egress   *Egress // nil = como antes (porta publicada, saída direta)
 }
 
 type State struct {
 	Exists   bool
 	Running  bool
 	ExitCode int
-	HostPort int // porta em 127.0.0.1 que leva à porta da caixa
+	HostPort int    // porta em 127.0.0.1 que leva à porta da caixa
+	IP       string // endereço da caixa na rede do app
 }
 
 type Usage struct {
@@ -154,4 +178,7 @@ type Engine interface {
 	Exec(ctx context.Context, container string, stdin io.Reader, stdout io.Writer, cmd ...string) error
 	List(ctx context.Context) ([]Container, error)        // só as que têm Label
 	RemoveNetwork(ctx context.Context, name string) error // só redes do Ziv (HubNetwork + Label); sem erro se não existe
+	// PrepareEgress makes the app's network (internal when block), makes sure
+	// the porteiro runs and joins it, and says where the porteiro is.
+	PrepareEgress(ctx context.Context, network string, labels map[string]string, block bool) (Egress, error)
 }
