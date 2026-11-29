@@ -66,7 +66,16 @@ Cada fase ganha o próprio desenho antes de construir.
 - [ ] Fase 1: quem entra (Google/Microsoft, segundo fator, recuperar senha, sessão por empresa, lista de sessões, revisão de acessos). **Próximo**: o Henry pediu para vir logo depois da Fase 0 (2026-11-24).
 - [ ] Fase 2: dados que saem (sites liberados por app com bloqueio, o que vai para a IA e painel de uso, LGPD).
 - [ ] Fase 3: onde os dados moram (servidor no Brasil → híbrido na nuvem do cliente → Ziv inteiro no cliente).
-- [ ] Fase 4: prova para a TI (documento de segurança, DPA com cláusulas da ANPD, anexo CMN 4.893, suboperadores, questionário, plano de incidentes, teste de invasão, ISO 27001).
+- [ ] Fase 4: prova para a TI. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase4-design.md`, branch `seguranca-fase4` (2026-11-29). Só documentos, em `docs/seguranca/`, conferidos contra o código do `main` (6aaf336).
+  - [x] Documento de segurança (formas de instalação, caminho dos dados, criptografia, cofre, Agente, o que vai para a IA), com as marcas "existe hoje", "em construção" e "planejado".
+  - [x] DPA com as cláusulas-padrão da ANPD (Res. 19/2024) e anexo para o setor financeiro (art. 17 da Res. CMN 4.893/2021). **Rascunhos, para advogado.**
+  - [x] Lista de suboperadores (Google Cloud e Resend, EUA). IA: o Ziv não contrata; é do cliente (Henry, 2026-11-29).
+  - [x] Questionário respondido nos 17 domínios do CAIQ v4.1 (gratuito; SIG Lite é pago).
+  - [x] Plano de incidentes (aviso ao cliente em até 48 h) e políticas de segurança, acessos, desenvolvimento seguro e retenção.
+  - [x] Decisões do Henry (2026-11-29): sem empresa aberta ainda; ele é o encarregado, com `privacidade@` no domínio próprio; histórico de execuções enquanto durar o contrato, registros 5 anos, cópias 30 dias, fim do contrato 30 + 60 dias.
+  - [ ] Henry: advogado, empresa, domínio e e-mail `privacidade@`, ato do encarregado e substituto, regra de 30 dias no bucket, registro de incidentes, confirmações do questionário (`docs/seguranca/PENDENCIAS.md`).
+  - [ ] Página de segurança no site (é código; depois do documento aprovado).
+  - [ ] Teste de invasão, ferramenta de conformidade, ISO 27001: decisões de custo do Henry.
 
 ## Agente visível: ícone e desinstalar (2026-11-27, ADR 049)
 
