@@ -331,6 +331,8 @@ export type CompanyMCP = { id: number; kind: string; name: string; person_id: nu
 export type SiteStatus = "liberado" | "proibido" | "sem_decisao"
 export type SiteOrigin = "servidor" | "teste" | "pc"
 export type AppSite = { host: string; status: SiteStatus; origins: SiteOrigin[]; last_at: string | null; bytes_out: number; bytes_in: number; blocked: number }
+/** pc_note: why a PC did not note this app's sites (latest in 30 days). */
+export type AppSitesPage = { sites: AppSite[]; pc_note: string; pc_note_at: string | null }
 export type ForbiddenSite = { host: string; note: string; added_at: string }
 export type UndecidedSite = { app_id: number; app_name: string; host: string; last_at: string; bytes_out: number; bytes_in: number }
 export type SitesSettings = { block: boolean; test_new_sites: "wait" | "pass" }
@@ -583,7 +585,7 @@ export const api = {
   artifactGovernance: (id: number) => request<ItemGovernance>("GET", `/api/artifacts/${id}/governance`),
   setAppRule: (id: number, rule: VersionRule | null) => request<ItemGovernance>("PUT", `/api/apps/${id}/governance/rule`, { rule }),
   setArtifactRule: (id: number, rule: VersionRule | null) => request<ItemGovernance>("PUT", `/api/artifacts/${id}/governance/rule`, { rule }),
-  appSites: (id: number) => request<AppSite[]>("GET", `/api/apps/${id}/sites`),
+  appSites: (id: number) => request<AppSitesPage>("GET", `/api/apps/${id}/sites`),
   allowAppSite: (id: number, host: string) => request<{ host: string }>("POST", `/api/apps/${id}/sites/allow`, { host }),
   sites: () => request<SitesInfo>("GET", "/api/governance/sites"),
   saveSitesSettings: (b: SitesSettings) => request<SitesSettings>("PUT", "/api/governance/sites/settings", b),

@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
 	"sort"
 	"strings"
 	"sync"
@@ -22,6 +23,39 @@ const pacNote = "sites não anotados: o PC usa configuração automática de pro
 // automatic configuration address and whether the proxy is switched on.
 // Swapped in tests.
 var readProxySettings = systemProxySettings
+
+// readProxyBypass reads the hosts the PC sends past its proxy. Swapped in tests.
+var readProxyBypass = systemProxyBypass
+
+// bypassMatcher turns a bypass list (Windows' ProxyOverride or NO_PROXY:
+// entries split by ";" or ",", "*" wildcards, "<local>" = names without a
+// dot) into a test for a host.
+func bypassMatcher(list string) func(host string) bool {
+	var pats []string
+	local := false
+	for _, f := range strings.FieldsFunc(strings.ToLower(list), func(r rune) bool { return r == ';' || r == ',' }) {
+		f = strings.TrimSpace(f)
+		switch {
+		case f == "":
+		case f == "<local>":
+			local = true
+		default:
+			pats = append(pats, strings.TrimPrefix(f, "."))
+		}
+	}
+	return func(host string) bool {
+		host = strings.ToLower(host)
+		if local && !strings.Contains(host, ".") {
+			return true
+		}
+		for _, p := range pats {
+			if ok, _ := path.Match(p, host); ok || host == p || (!strings.Contains(p, "*") && strings.HasSuffix(host, "."+p)) {
+				return true
+			}
+		}
+		return false
+	}
+}
 
 // upstreamProxy is the proxy this PC already uses, which the Agente's proxy
 // chains to. pac = the PC uses automatic configuration (no chaining).
@@ -116,7 +150,9 @@ func startSiteProxy(forbidden []string) (env []string, finish func() ([]egress.E
 			}
 		},
 		Upstream: up,
-		Idle:     2 * time.Minute,
+		// What the PC already sends straight keeps going straight.
+		Direct: bypassMatcher(readProxyBypass() + ";" + os.Getenv("NO_PROXY") + ";" + os.Getenv("no_proxy")),
+		Idle:   2 * time.Minute,
 	}
 	go func() {
 		if err := p.Serve(l); err != nil && !strings.Contains(err.Error(), "closed") {

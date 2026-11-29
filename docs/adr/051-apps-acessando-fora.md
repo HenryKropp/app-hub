@@ -41,7 +41,9 @@ Migração: `040_egress.sql` (a Fase 1 vai até a 039).
   à rede padrão e à rede de cada app. Portas: 3128 proxy HTTP/CONNECT (só
   80 e 443; recusa sempre endereço interno, inclusive o metadados do
   Google), 5433 repasse ao Postgres, 3130 entrada das telas (CONNECT com
-  token, só para IPs dentro de uma faixa de app conhecida). Com a trava
+  token, só para IPs dentro de uma faixa de app conhecida). Recriado por
+  imagem nova, o porteiro volta com o mesmo IP em cada rede de app (os
+  apps no ar têm esse IP no `HTTPS_PROXY` e no `DATABASE_URL`). Com a trava
   ligada, a rede do app é `--internal`, a caixa sobe sem `-p` e o Ziv abre
   uma porta local que chega ao app pela 3130; `DATABASE_URL` passa pelo
   porteiro. O app recebe `HTTPS_PROXY`/`HTTP_PROXY` (e minúsculas),
@@ -67,9 +69,11 @@ Migração: `040_egress.sql` (a Fase 1 vai até a 039).
   site e dia.
 - **Telas.** Página do app → "Sites que este app usa" (situação, onde,
   última vez, mandou, recebeu; "Liberar para este app" e "Proibir na
-  empresa" para o admin ou a TI com aprovação ligada). Admin → "Sites"
-  (trava, opção do teste, proibidos, sites sem decisão em uso). O pedido de
-  aprovação lista os sites da versão e os já usados sem decisão.
+  empresa" para o admin ou a TI com aprovação ligada; e, se um PC não
+  conseguiu anotar, o motivo mais recente). "Sites" (trava, opção do
+  teste, proibidos, sites sem decisão em uso) fica no Admin e no fim de
+  Aprovações, para a TI que não gerencia papéis. O pedido de aprovação
+  lista os sites da versão e os já usados sem decisão.
 - **Deploy.** O binário do porteiro é compilado estático fora do servidor;
   a VM só monta a imagem (`podman build`) e o `ziv.env` recebe
   `PORTEIRO_IMAGE`.

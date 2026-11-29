@@ -3,8 +3,13 @@ package engine
 import (
 	"context"
 	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -111,5 +116,82 @@ func TestFakePrepareEgress(t *testing.T) {
 	s := Scoped(f, "w0123456789a")
 	if _, err := s.PrepareEgress(context.Background(), "ziv-apps-1", map[string]string{Label: "1"}, true); !errors.Is(err, ErrOtherWorkspace) {
 		t.Fatalf("another company's network: %v", err)
+	}
+}
+
+// A new porteiro image must not change the porteiro's address on the app
+// networks: running apps keep HTTPS_PROXY and DATABASE_URL pointing at it
+// (review C-1).
+func TestPorteiroIPsParsed(t *testing.T) {
+	got := parsePorteiroIPs("podman=10.88.0.4;ziv-apps-1=10.89.0.7;ziv-apps-w0123456789a-2-teste=10.89.3.2;vazia=;\n")
+	want := map[string]string{"podman": "10.88.0.4", "ziv-apps-1": "10.89.0.7", "ziv-apps-w0123456789a-2-teste": "10.89.3.2"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("%v", got)
+	}
+	if a := porteiroConnectArgs("ziv-apps-1", "10.89.0.7"); !slices.Equal(a, []string{"network", "connect", "--ip", "10.89.0.7", "--", "ziv-apps-1", PorteiroName}) {
+		t.Fatalf("%v", a)
+	}
+	if a := porteiroConnectArgs("ziv-apps-1", ""); !slices.Equal(a, []string{"network", "connect", "--", "ziv-apps-1", PorteiroName}) {
+		t.Fatalf("%v", a)
+	}
+}
+
+// scriptedPorteiro is a stand-in podman (shell, so not on Windows) holding
+// a porteiro with image $old on ziv-apps-1 at 10.89.0.7. "run" takes a
+// moment, like the real one.
+func scriptedPorteiro(t *testing.T, old string) (bin, logFile string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in podman is a shell script")
+	}
+	dir := t.TempDir()
+	logFile = filepath.Join(dir, "calls.log")
+	state := filepath.Join(dir, "image")
+	if old != "" {
+		os.WriteFile(state, []byte(old), 0o644)
+	}
+	bin = filepath.Join(dir, "podman")
+	script := `#!/bin/sh
+echo "$@" >> ` + logFile + `
+case "$1 $2" in
+"container inspect")
+  [ -f ` + state + ` ] || { echo "no such container" >&2; exit 1; }
+  case "$*" in *Networks*) echo "podman=10.88.0.4;ziv-apps-1=10.89.0.7;";; *) echo "porteiro|true|$(cat ` + state + `)";; esac;;
+"rm -f") rm -f ` + state + `;;
+"network ls") echo ziv-apps-1;;
+esac
+if [ "$1" = run ]; then sleep 0.2; for a in "$@"; do last="$a"; done; echo "$last" > ` + state + `; fi
+exit 0
+`
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, logFile
+}
+
+func TestNewPorteiroKeepsItsAddress(t *testing.T) {
+	bin, logFile := scriptedPorteiro(t, "img:velha")
+	p := NewPodman(bin, WithPorteiro("img:nova", t.TempDir()))
+	if err := p.EnsurePorteiro(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, logFile); !strings.Contains(got, "network connect --ip 10.89.0.7 -- ziv-apps-1 "+PorteiroName) {
+		t.Fatalf("calls:\n%s", got)
+	}
+}
+
+// App starts run in parallel (RestartCompany): only one of them makes the
+// porteiro (review I-3).
+func TestEnsurePorteiroOneAtATime(t *testing.T) {
+	bin, logFile := scriptedPorteiro(t, "")
+	p := NewPodman(bin, WithPorteiro("img:nova", t.TempDir()))
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); p.EnsurePorteiro(context.Background()) }()
+	}
+	wg.Wait()
+	if n := strings.Count(calls(t, logFile), "run -d"); n != 1 {
+		t.Fatalf("porteiro made %d times:\n%s", n, calls(t, logFile))
 	}
 }

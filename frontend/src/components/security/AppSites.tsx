@@ -24,11 +24,16 @@ export const formatWhen = (at: string) =>
  */
 export function AppSites({ appId, canManage }: { appId: number; canManage: boolean }) {
   const [sites, setSites] = useState<AppSite[] | null>(null)
+  const [pcNote, setPcNote] = useState<{ note: string; at: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
-    api.appSites(appId).then((s) => live && setSites(s), () => live && setSites(null))
+    api.appSites(appId).then((p) => {
+      if (!live) return
+      setSites(p.sites)
+      setPcNote(p.pc_note && p.pc_note_at ? { note: p.pc_note, at: p.pc_note_at } : null)
+    }, () => live && setSites(null))
     return () => { live = false }
   }, [appId])
 
@@ -56,8 +61,13 @@ export function AppSites({ appId, canManage }: { appId: number; canManage: boole
 
   return (
     <Section title="Sites que este app usa" id={`sites-app-${appId}`}>
+      {pcNote && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Num PC, em {formatWhen(pcNote.at)}: {pcNote.note}. Os sites usados ali não aparecem aqui.
+        </p>
+      )}
       {sites.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Este app ainda não usou nenhum site.</p>
+        <p className="text-sm text-muted-foreground">Este app ainda não usou nenhum site. Nos PCs, só o Agente atualizado anota os sites.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

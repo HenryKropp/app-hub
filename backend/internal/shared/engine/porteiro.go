@@ -83,6 +83,8 @@ func (p *Podman) porteiroBox(ctx context.Context) (exists, running bool, image s
 // EnsurePorteiro makes sure the porteiro box runs with the configured image
 // (it is made again when the image changed). Failures are ErrPorteiro.
 func (p *Podman) EnsurePorteiro(ctx context.Context) error {
+	p.porteiroMu.Lock()
+	defer p.porteiroMu.Unlock()
 	if err := p.ensurePorteiro(ctx); err != nil {
 		slog.Error("porteiro", "err", err)
 		if errors.Is(err, ErrPorteiro) {
@@ -111,7 +113,14 @@ func (p *Podman) ensurePorteiro(ctx context.Context) error {
 		_, err := p.run(ctx, shortTimeout, nil, "start", "--", PorteiroName)
 		return err
 	}
+	// The porteiro's address on each app network: running apps have it in
+	// HTTPS_PROXY and DATABASE_URL, so a new porteiro takes the same ones.
+	keep := map[string]string{}
 	if exists { // another image: made again, and the networks joined again below
+		if out, err := p.run(ctx, shortTimeout, nil, "container", "inspect", "--format",
+			`{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}};{{end}}`, "--", PorteiroName); err == nil {
+			keep = parsePorteiroIPs(string(out))
+		}
 		if _, err := p.run(ctx, shortTimeout, nil, "rm", "-f", "--", PorteiroName); err != nil {
 			return err
 		}
@@ -127,12 +136,40 @@ func (p *Podman) ensurePorteiro(ctx context.Context) error {
 	}
 	for _, n := range strings.Fields(string(out)) {
 		if HubNetwork(n) {
-			if _, err := p.run(ctx, shortTimeout, nil, "network", "connect", "--", n, PorteiroName); err != nil {
+			_, err := p.run(ctx, shortTimeout, nil, porteiroConnectArgs(n, keep[n])...)
+			if err != nil && keep[n] != "" {
+				slog.Warn("porteiro: endereço antigo não voltou; apps desta rede precisam reiniciar", "network", n, "ip", keep[n], "err", err)
+				_, err = p.run(ctx, shortTimeout, nil, porteiroConnectArgs(n, "")...)
+			}
+			if err != nil {
 				slog.Warn("porteiro: rede não conectada", "network", n, "err", err)
 			}
 		}
 	}
 	return nil
+}
+
+// parsePorteiroIPs reads "net=ip;net=ip;" (container inspect) into a map,
+// leaving out networks without an address.
+func parsePorteiroIPs(out string) map[string]string {
+	ips := map[string]string{}
+	for _, pair := range strings.Split(strings.TrimSpace(out), ";") {
+		n, ip, ok := strings.Cut(pair, "=")
+		if ok && n != "" && net.ParseIP(ip) != nil {
+			ips[n] = ip
+		}
+	}
+	return ips
+}
+
+// porteiroConnectArgs joins the porteiro to an app network, at ip when one
+// is given (the address it had before being made again).
+func porteiroConnectArgs(network, ip string) []string {
+	args := []string{"network", "connect"}
+	if ip != "" {
+		args = append(args, "--ip", ip)
+	}
+	return append(args, "--", network, PorteiroName)
 }
 
 // networkCreateArgs is the podman command that makes an app's network.

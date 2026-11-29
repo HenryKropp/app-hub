@@ -74,6 +74,19 @@ func TestRunResultRecordsPCSites(t *testing.T) {
 		t.Fatalf("hosts %v", hosts)
 	}
 
+	// A PC that could not note sites says why, and the app's sites say it
+	// too (review I-4).
+	run(agentproto.Result{Event: agentproto.EventFinished, SitesNote: "sites não anotados: o PC usa configuração automática de proxy"})
+	var page struct {
+		Sites  []appSite  `json:"sites"`
+		PCNote string     `json:"pc_note"`
+		PCAt   *time.Time `json:"pc_note_at"`
+	}
+	if code := c.do("GET", appPath(app, "/sites"), nil, &page); code != http.StatusOK || len(page.Sites) != 2 ||
+		page.PCNote != "sites não anotados: o PC usa configuração automática de proxy" || page.PCAt == nil {
+		t.Fatalf("%d %+v", code, page)
+	}
+
 	// A result without sites (an older Agente) still finishes the run.
 	runID, _ = run(agentproto.Result{Event: agentproto.EventFinished})
 	var status string

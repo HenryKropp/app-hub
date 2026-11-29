@@ -57,7 +57,7 @@ TRUNCATE governance_events, approval_steps, approval_requests, app_governance, e
          RESTART IDENTITY CASCADE;
 DELETE FROM roles WHERE key IS NULL;
 UPDATE roles SET name = 'Administrador', permissions = ARRAY['register_apps','edit_any_app','restore_any_app','see_tech_any_app','see_all_runs','see_all_apps','manage_people','manage_areas','manage_roles','manage_server','share_external'] WHERE key = 'admin';
-UPDATE security_settings SET it_approval = FALSE, version_rule = 'risk', code_channel = 'any', mcp_restricted = FALSE;
+UPDATE security_settings SET it_approval = FALSE, version_rule = 'risk', code_channel = 'any', mcp_restricted = FALSE, egress_block = TRUE, egress_test_new_sites = 'wait';
 INSERT INTO server_settings (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET monthly_cost_cents = 0;
 UPDATE roles SET name = 'Criador', permissions = ARRAY['register_apps'] WHERE key = 'criador';
 UPDATE roles SET name = 'Usuário', permissions = ARRAY[]::text[] WHERE key = 'usuario';

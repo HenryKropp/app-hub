@@ -26,6 +26,9 @@ func noSystemProxy(t *testing.T) {
 	old := readProxySettings
 	readProxySettings = func() (string, string, bool) { return "", "", false }
 	t.Cleanup(func() { readProxySettings = old })
+	oldBypass := readProxyBypass
+	readProxyBypass = func() string { return "" }
+	t.Cleanup(func() { readProxyBypass = oldBypass })
 }
 
 func envValue(env []string, name string) string {
@@ -169,5 +172,49 @@ func TestInstallEnvHasNoProxy(t *testing.T) {
 		if strings.Contains(s.Host, "ziv-nao-existe") {
 			t.Fatalf("the install went through the app's proxy: %+v", res.Sites)
 		}
+	}
+}
+
+// Hosts in Windows' "do not use the proxy for" list (and NO_PROXY) keep
+// going straight when the Agente chains to the company proxy (review I-5).
+func TestBypassList(t *testing.T) {
+	direct := bypassMatcher("*.intra.empresa;<local>;10.*, sistema.empresa.com.br")
+	for host, want := range map[string]bool{
+		"erp.intra.empresa": true, "servidor": true, "10.1.2.3": true, "sistema.empresa.com.br": true,
+		"api.x.com": false, "intra.empresa.evil.com": false, "11.1.2.3": false,
+	} {
+		if got := direct(host); got != want {
+			t.Errorf("%s: %v, want %v", host, got, want)
+		}
+	}
+	if bypassMatcher("")("servidor") {
+		t.Fatal("empty list sends nothing straight")
+	}
+}
+
+func TestSiteProxyUsesBypass(t *testing.T) {
+	noSystemProxy(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "direto") }))
+	defer srv.Close()
+	// A company proxy that answers nothing useful: only a bypassed host works.
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer up.Close()
+	readProxySettings = func() (string, string, bool) { return strings.TrimPrefix(up.URL, "http://"), "", true }
+	readProxyBypass = func() string { return "127.0.0.1" }
+	env, finish, err := startSiteProxy(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	u, _ := url.Parse(envValue(env, "HTTP_PROXY"))
+	c := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(u)}}
+	resp, err := c.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(b) != "direto" {
+		t.Fatalf("%d %q", resp.StatusCode, b)
 	}
 }

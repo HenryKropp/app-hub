@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, expect, test, vi } from "vitest"
-import { api, type SitesInfo } from "@/lib/api"
+import { api, ApiError, type SitesInfo } from "@/lib/api"
 import { SitesSection } from "./SitesSection"
 
 afterEach(() => vi.restoreAllMocks())
@@ -68,4 +68,11 @@ test("a forbidden site is added to the list", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Proibir" }))
   expect(forbid).toHaveBeenCalledWith("mega.nz", "nuvem pessoal")
   expect(await screen.findByText("mega.nz")).toBeInTheDocument()
+})
+
+test("whoever may not manage sites does not see the section", async () => {
+  vi.spyOn(api, "sites").mockRejectedValue(new ApiError(403, "Só a TI ou o administrador cuidam dos sites."))
+  const { container } = show()
+  await new Promise((r) => setTimeout(r, 0))
+  expect(container).toBeEmptyDOMElement()
 })

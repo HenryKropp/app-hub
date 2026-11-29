@@ -150,10 +150,13 @@ func TestAppSitesThreeStates(t *testing.T) {
 	if code := admin.do("POST", appPath(id, "/sites/allow"), map[string]string{"host": "www.wetransfer.com"}, nil); code != http.StatusUnprocessableEntity {
 		t.Fatalf("allow forbidden %d", code)
 	}
-	var list []appSite
-	if code := ana.do("GET", appPath(id, "/sites"), nil, &list); code != http.StatusOK {
+	var page struct {
+		Sites []appSite `json:"sites"`
+	}
+	if code := ana.do("GET", appPath(id, "/sites"), nil, &page); code != http.StatusOK {
 		t.Fatalf("owner get %d", code)
 	}
+	list := page.Sites
 	got := map[string]appSite{}
 	for _, s := range list {
 		got[s.Host] = s
@@ -211,11 +214,17 @@ func TestAutoRequestDoesNotAllowSites(t *testing.T) {
 }
 
 func TestSecurityAppAcceptsWildcard(t *testing.T) {
-	c, _ := newPoolClient(t)
+	c, h := newPoolClient(t)
 	setupAdmin(t, c)
+	eg := &fakeEgress{}
+	h.SetEgress(eg)
 	id := importFiles(t, c, map[string]string{"main.py": "print(1)"})
 	body := map[string]any{"classification": "internal", "purpose": "x", "domains": []string{"*.exemplo.com"}, "approved": false, "suspended": false}
 	if code := c.do("PUT", "/api/security/apps/"+strconv.FormatInt(id, 10), body, nil); code != http.StatusOK {
 		t.Fatalf("wildcard %d", code)
+	}
+	// The sites changed: the porteiro gets the new rules now (review I-7).
+	if !slices.Contains(eg.refreshed, id) {
+		t.Fatalf("rules not refreshed: %v", eg.refreshed)
 	}
 }

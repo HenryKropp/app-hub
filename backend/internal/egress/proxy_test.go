@@ -72,7 +72,10 @@ func siteURL(srv *httptest.Server, scheme string) string {
 }
 
 func TestConnectAllowedCountsBytes(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.Copy(io.Discard, r.Body); w.Write([]byte("ola mundo")) }))
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Write([]byte("ola mundo"))
+	}))
 	defer srv.Close()
 	rec := &recorder{}
 	addr := startProxy(t, &Proxy{Rules: rulesFor(Rules{Allowed: []string{"site.test"}, Block: true}), Record: rec.add, Resolver: fakeResolver("127.0.0.1")})
@@ -268,5 +271,130 @@ func TestHeaderTooLarge(t *testing.T) {
 	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
 	if err != nil || resp.StatusCode != 400 {
 		t.Fatalf("resp %v %v", resp, err)
+	}
+}
+
+// A download that keeps flowing is not cut because the client sends
+// nothing: the idle time counts both ways together (review I-1).
+func TestIdleCountsBothWays(t *testing.T) {
+	site, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer site.Close()
+	go func() {
+		c, err := site.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		for i := 0; i < 15; i++ {
+			c.Write([]byte{'x'})
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
+	addr := startProxy(t, &Proxy{Rules: rulesFor(Rules{}), Record: func(Entry) {}, Idle: 500 * time.Millisecond, Resolver: fakeResolver("127.0.0.1")})
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, port, _ := net.SplitHostPort(site.Addr().String())
+	fmt.Fprintf(c, "CONNECT site.test:%s HTTP/1.1\r\nHost: site.test:%s\r\n\r\n", port, port)
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, nil)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("%v %v", resp, err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	got, _ := io.ReadAll(br)
+	if len(got) != 15 {
+		t.Fatalf("got %d of 15 bytes: the flowing download was cut", len(got))
+	}
+}
+
+// Quiet both ways for Idle closes the tunnel.
+func TestIdleClosesQuietTunnel(t *testing.T) {
+	site, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer site.Close()
+	go func() {
+		c, err := site.Accept()
+		if err == nil {
+			time.Sleep(5 * time.Second)
+			c.Close()
+		}
+	}()
+	addr := startProxy(t, &Proxy{Rules: rulesFor(Rules{}), Record: func(Entry) {}, Idle: 300 * time.Millisecond, Resolver: fakeResolver("127.0.0.1")})
+	c, _ := net.Dial("tcp", addr)
+	defer c.Close()
+	_, port, _ := net.SplitHostPort(site.Addr().String())
+	fmt.Fprintf(c, "CONNECT site.test:%s HTTP/1.1\r\nHost: x\r\n\r\n", port)
+	br := bufio.NewReader(c)
+	http.ReadResponse(br, nil)
+	start := time.Now()
+	_ = c.SetReadDeadline(time.Now().Add(4 * time.Second))
+	io.ReadAll(br)
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("quiet tunnel stayed open %v", time.Since(start))
+	}
+}
+
+// Plain http through the company proxy goes as a normal proxied request,
+// not CONNECT to port 80, which many company proxies refuse (review I-5).
+func TestUpstreamPlainHTTPForwarded(t *testing.T) {
+	got := make(chan string, 1)
+	up, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer up.Close()
+	go func() {
+		c, err := up.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		req, err := http.ReadRequest(bufio.NewReader(c))
+		if err == nil {
+			got <- req.Method + " " + req.RequestURI
+		}
+		io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+	}()
+	upURL, _ := url.Parse("http://" + up.Addr().String())
+	addr := startProxy(t, &Proxy{Rules: rulesFor(Rules{}), Record: func(Entry) {}, Upstream: upURL})
+	resp, err := clientVia(addr).Get("http://intranet.x.com/a?b=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if s := <-got; s != "GET http://intranet.x.com/a?b=1" || string(b) != "ok" {
+		t.Fatalf("upstream got %q, body %q", s, b)
+	}
+}
+
+// Hosts the PC sends straight (Windows bypass list) skip the company proxy.
+func TestUpstreamBypass(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "direto") }))
+	defer srv.Close()
+	upUsed := make(chan bool, 1)
+	up, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer up.Close()
+	go func() {
+		if c, err := up.Accept(); err == nil {
+			upUsed <- true
+			c.Close()
+		}
+	}()
+	upURL, _ := url.Parse("http://" + up.Addr().String())
+	addr := startProxy(t, &Proxy{Rules: rulesFor(Rules{}), Record: func(Entry) {}, Upstream: upURL,
+		Direct: func(h string) bool { return h == "site.test" }, Resolver: fakeResolver("127.0.0.1")})
+	resp, err := clientVia(addr).Get(siteURL(srv, "http"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(b) != "direto" {
+		t.Fatalf("body %q", b)
+	}
+	select {
+	case <-upUsed:
+		t.Fatal("bypassed host went through the company proxy")
+	default:
 	}
 }

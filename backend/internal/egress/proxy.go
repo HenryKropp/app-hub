@@ -41,9 +41,10 @@ type Proxy struct {
 	// BlockInternal refuses private, loopback and link-local destinations,
 	// after resolving the name once (the connection uses that address).
 	BlockInternal bool
-	Ports         []int    // destination ports allowed; empty = any
-	Upstream      *url.URL // a company proxy to chain to; nil = direct
-	MaxPerScope   int      // simultaneous connections per scope; 0 = no limit
+	Ports         []int                  // destination ports allowed; empty = any
+	Upstream      *url.URL               // a company proxy to chain to; nil = direct
+	Direct        func(host string) bool // hosts that skip Upstream (the PC's bypass list)
+	MaxPerScope   int                    // simultaneous connections per scope; 0 = no limit
 	Idle          time.Duration
 	Resolver      func(ctx context.Context, host string) ([]net.IP, error)
 
@@ -186,7 +187,7 @@ func (p *Proxy) handle(c net.Conn) {
 	}
 	defer p.release(scope)
 
-	dst, d, err := p.dial(host, port)
+	dst, viaUp, d, err := p.dial(host, port, req.Method == http.MethodConnect)
 	if err != nil {
 		if d == Internal {
 			refuse(d, "aponta para um endereço interno")
@@ -218,14 +219,14 @@ func (p *Proxy) handle(c net.Conn) {
 		req.Close = true
 		cw := &countWriter{w: dst}
 		var werr error
-		if p.Upstream != nil {
+		if viaUp {
 			werr = req.WriteProxy(cw)
 		} else {
 			werr = req.Write(cw)
 		}
 		out.n.Add(cw.n)
 		if werr == nil {
-			p.copyIdle(c, in, nil)
+			p.copyIdle(c, in, nil, &activity{})
 		}
 	}
 	e.BytesOut, e.BytesIn = out.n.Load(), in.n.Load()
@@ -244,26 +245,37 @@ func (p *Proxy) portOK(port int) bool {
 	return false
 }
 
-// dial connects to host:port. Without an upstream it resolves once,
-// refuses internal addresses (BlockInternal) and dials the checked IP.
-func (p *Proxy) dial(host string, port int) (net.Conn, Decision, error) {
+// dial connects to host:port. Through the upstream (unless Direct says the
+// host skips it): a tunnel for CONNECT, or the bare upstream connection for
+// plain http, which then gets the request in proxy form (viaUp). Otherwise
+// it resolves once, refuses internal addresses (BlockInternal) and dials
+// the checked IP.
+func (p *Proxy) dial(host string, port int, tunnel bool) (c net.Conn, viaUp bool, d Decision, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	target := net.JoinHostPort(host, strconv.Itoa(port))
-	if p.Upstream != nil {
+	if p.Upstream != nil && (p.Direct == nil || !p.Direct(host)) {
 		up, err := (&net.Dialer{}).DialContext(ctx, "tcp", p.Upstream.Host)
 		if err != nil {
-			return nil, Passed, err
+			return nil, false, Passed, err
+		}
+		if !tunnel {
+			return up, true, Passed, nil
 		}
 		fmt.Fprintf(up, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
 		br := bufio.NewReader(up)
 		resp, err := http.ReadResponse(br, nil)
 		if err != nil || resp.StatusCode != 200 {
 			up.Close()
-			return nil, Passed, fmt.Errorf("upstream: %v %v", resp, err)
+			return nil, false, Passed, fmt.Errorf("upstream: %v %v", resp, err)
 		}
-		return up, Passed, nil
+		return up, true, Passed, nil
 	}
+	c, d, err = p.dialDirect(ctx, host, port)
+	return c, false, d, err
+}
+
+func (p *Proxy) dialDirect(ctx context.Context, host string, port int) (net.Conn, Decision, error) {
 	var ips []net.IP
 	if ip := net.ParseIP(host); ip != nil {
 		ips = []net.IP{ip}
@@ -329,21 +341,39 @@ func (c *countWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// copyIdle copies src→dst, closing when src is quiet for Idle.
-func (p *Proxy) copyIdle(dst io.Writer, src *counted, wg *sync.WaitGroup) {
+// activity is the last time bytes moved, either way, in one connection.
+type activity struct{ last atomic.Int64 }
+
+func (a *activity) touch() { a.last.Store(time.Now().UnixNano()) }
+
+func (a *activity) quiet(d time.Duration) bool {
+	return time.Since(time.Unix(0, a.last.Load())) >= d
+}
+
+// copyIdle copies src→dst until src ends or the connection is quiet both
+// ways for Idle: a download goes on while the client sends nothing.
+func (p *Proxy) copyIdle(dst io.Writer, src *counted, wg *sync.WaitGroup, act *activity) {
 	if wg != nil {
 		defer wg.Done()
+	}
+	if act.last.Load() == 0 {
+		act.touch()
 	}
 	buf := make([]byte, 32<<10)
 	for {
 		_ = src.SetReadDeadline(time.Now().Add(p.idle()))
 		n, err := src.Read(buf)
 		if n > 0 {
+			act.touch()
 			if _, werr := dst.Write(buf[:n]); werr != nil {
 				return
 			}
 		}
 		if err != nil {
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() && !act.quiet(p.idle()) {
+				continue
+			}
 			return
 		}
 	}
@@ -352,8 +382,10 @@ func (p *Proxy) copyIdle(dst io.Writer, src *counted, wg *sync.WaitGroup) {
 // pipe copies both ways; when one side ends, both close.
 func (p *Proxy) pipe(client, server *counted) {
 	var wg sync.WaitGroup
+	act := &activity{}
+	act.touch()
 	wg.Add(2)
-	go func() { p.copyIdle(server.Conn, client, &wg); server.Close() }()
-	go func() { p.copyIdle(client.Conn, server, &wg); client.Close() }()
+	go func() { p.copyIdle(server.Conn, client, &wg, act); server.Close() }()
+	go func() { p.copyIdle(client.Conn, server, &wg, act); client.Close() }()
 	wg.Wait()
 }

@@ -26,6 +26,11 @@ depende dele só foi testado por comparação de argumentos.
    `podman ps --filter label=ziv.infra=porteiro`. Depois de `sudo reboot`,
    ela volta quando o Ziv sobe de novo a primeira caixa (o Ziv recria se
    faltar ou se a imagem mudou).
+   - Num segundo deploy com o porteiro mudado (imagem nova), com um app no
+     ar: `podman inspect ziv-porteiro` mostra o mesmo IP de antes em cada
+     rede de app, e o app continua saindo e falando com o banco sem
+     reiniciar. Se o log do Ziv disser "endereço antigo não voltou",
+     reiniciar os apps daquela rede.
 6. Memória: `podman stats --no-stream ziv-porteiro` abaixo de 20 MB parado e
    bem abaixo dos 64 MB com apps usando. `free -m` da VM continua com folga.
 7. `--userns keep-id`: o porteiro consegue ler `~/.local/share/ziv/shared/porteiro/token`
@@ -45,6 +50,9 @@ depende dele só foi testado por comparação de argumentos.
     Tirar da lista depois.
 12. Tentar salvar pelo Claude uma versão com o site proibido no código:
     recusa com "Este app usa <site>, que a empresa proibiu".
+
+13a. Uma pessoa da TI sem "gerenciar papéis", com a aprovação da TI
+     ligada, vê a seção "Sites" no fim da página Aprovações.
 
 ## Trava ligada (empresa de teste, nunca a Piloto)
 
@@ -82,8 +90,9 @@ depende dele só foi testado por comparação de argumentos.
 23. **PC atrás do proxy de uma empresa** (o caso que mais preocupa):
     - proxy fixo sem senha: o app funciona e os sites são anotados;
     - proxy com senha: anotar se o app quebra (o Agente não repassa senha);
-    - configuração automática (PAC): o app funciona e a execução diz "sites
-      não anotados: o PC usa configuração automática de proxy".
+    - configuração automática (PAC): o app funciona e o quadro "Sites que
+      este app usa" diz "Num PC, em <data>: sites não anotados: o PC usa
+      configuração automática de proxy".
 24. Agente antigo (antes de atualizar): roda como antes, sem anotar.
 
 ## Se algo der errado

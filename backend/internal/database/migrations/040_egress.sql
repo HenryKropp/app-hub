@@ -41,3 +41,9 @@ FROM app_governance g
 WHERE g.ever_approved AND jsonb_typeof(COALESCE(g.approved_risk->'domains', '[]')) = 'array'
 ON CONFLICT (app_id) DO UPDATE SET external_domains =
     ARRAY(SELECT DISTINCT unnest(app_security.external_domains || EXCLUDED.external_domains));
+
+-- Por que um PC não anotou sites (proxy automático, proxy local que não
+-- abriu); a última nota aparece no quadro de sites do app.
+ALTER TABLE apps
+    ADD COLUMN IF NOT EXISTS pc_sites_note TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS pc_sites_note_at TIMESTAMPTZ;

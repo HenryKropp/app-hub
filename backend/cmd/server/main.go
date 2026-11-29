@@ -86,6 +86,9 @@ func main() {
 	}
 	defer portal.Close()
 	portalRef.Store(portal)
+	if deps.Sites != nil {
+		go deps.Sites.Run(ctx)
+	}
 	router.SetLoader(portal.Load)
 	router.SetLinks(http.HandlerFunc(portal.ServeLink))
 	// The Hub (UI, API, Agente) answers right away; each company's app
@@ -162,8 +165,9 @@ func startShared(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) sha
 	porteiroDir := filepath.Join(cfg.SharedDataDir, "porteiro")
 	eng := engine.NewPodman(cfg.ContainerEngine, engine.WithExecAllowed(cfg.AppsDBContainer),
 		engine.WithPorteiro(cfg.PorteiroImage, porteiroDir))
+	// Read only once every company is attached (main starts Run after
+	// workspace.New): a line read before its company is known would be lost.
 	sites := deploy.NewSiteLog(porteiroDir)
-	go sites.Run(ctx)
 	adminPool := pool
 	if cfg.AppsDBAdminURL != cfg.DatabaseURL {
 		if adminPool, err = pgxpool.New(ctx, cfg.AppsDBAdminURL); err != nil {

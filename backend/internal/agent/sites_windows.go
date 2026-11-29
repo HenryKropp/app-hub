@@ -17,3 +17,15 @@ func systemProxySettings() (server, autoConfig string, enabled bool) {
 	autoConfig, _, _ = k.GetStringValue("AutoConfigURL")
 	return server, autoConfig, on == 1
 }
+
+// systemProxyBypass is Windows' "do not use the proxy for" list
+// (ProxyOverride), e.g. "*.intra;<local>".
+func systemProxyBypass() string {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	v, _, _ := k.GetStringValue("ProxyOverride")
+	return v
+}

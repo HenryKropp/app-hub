@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { formatBytes, formatWhen } from "@/components/security/AppSites"
-import { api, type SitesInfo, type SitesSettings } from "@/lib/api"
+import { api, ApiError, type SitesInfo, type SitesSettings } from "@/lib/api"
 
 const BLOCK_WARNING =
   "Os apps no servidor vão reiniciar. Apps que mandam e-mail direto (SMTP) ou falam com um banco de dados fora do servidor vão parar."
@@ -17,6 +17,7 @@ const BLOCK_WARNING =
 export function SitesSection() {
   const [info, setInfo] = useState<SitesInfo | null>(null)
   const [failed, setFailed] = useState("")
+  const [hidden, setHidden] = useState(false)
   const [busy, setBusy] = useState(false)
   const [host, setHost] = useState("")
   const [note, setNote] = useState("")
@@ -24,10 +25,16 @@ export function SitesSection() {
 
   useEffect(() => {
     let live = true
-    api.sites().then((i) => live && setInfo(i), (e) => live && setFailed(e instanceof Error ? e.message : "Não foi possível carregar."))
+    api.sites().then((i) => live && setInfo(i), (e) => {
+      if (!live) return
+      // Not TI nor admin (or TI approval is off): the section is not theirs.
+      if (e instanceof ApiError && e.status === 403) setHidden(true)
+      else setFailed(e instanceof Error ? e.message : "Não foi possível carregar.")
+    })
     return () => { live = false }
   }, [])
 
+  if (hidden) return null
   if (failed) return <Frame><p className="text-sm text-destructive">{failed}</p></Frame>
   if (!info) return null
 

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
-import { api, type AppSite } from "@/lib/api"
+import { api, type AppSite, type AppSitesPage } from "@/lib/api"
 import { AppSites } from "./AppSites"
 
 afterEach(() => vi.restoreAllMocks())
@@ -13,10 +13,12 @@ const sites: AppSite[] = [
   { host: "nunca.com", status: "liberado", origins: [], last_at: null, bytes_out: 0, bytes_in: 0, blocked: 0 },
 ]
 
+const page: AppSitesPage = { sites, pc_note: "", pc_note_at: null }
+
 const row = (host: string) => screen.getByText(host).closest("tr")!
 
 test("shows the three situations, where and how much", async () => {
-  vi.spyOn(api, "appSites").mockResolvedValue(sites)
+  vi.spyOn(api, "appSites").mockResolvedValue(page)
   render(<AppSites appId={4} canManage={false} />)
   expect(await screen.findByText("Sites que este app usa")).toBeInTheDocument()
   for (const h of ["Site", "Situação", "Onde", "Última vez", "Mandou", "Recebeu"]) expect(screen.getByRole("columnheader", { name: h })).toBeInTheDocument()
@@ -32,7 +34,7 @@ test("shows the three situations, where and how much", async () => {
 })
 
 test("TI frees a site for the app and the row updates", async () => {
-  vi.spyOn(api, "appSites").mockResolvedValue(sites)
+  vi.spyOn(api, "appSites").mockResolvedValue(page)
   const allow = vi.spyOn(api, "allowAppSite").mockResolvedValue({ host: "novo.com" })
   render(<AppSites appId={4} canManage />)
   await screen.findByText("novo.com")
@@ -43,7 +45,7 @@ test("TI frees a site for the app and the row updates", async () => {
 })
 
 test("TI forbids a site for the whole company", async () => {
-  vi.spyOn(api, "appSites").mockResolvedValue(sites)
+  vi.spyOn(api, "appSites").mockResolvedValue(page)
   vi.spyOn(window, "confirm").mockReturnValue(true)
   const forbid = vi.spyOn(api, "forbidSite").mockResolvedValue({ host: "novo.com" })
   render(<AppSites appId={4} canManage />)
@@ -60,4 +62,11 @@ test("who cannot see the sites gets nothing", async () => {
   const { container } = render(<AppSites appId={4} canManage={false} />)
   await new Promise((r) => setTimeout(r, 0))
   expect(container).toBeEmptyDOMElement()
+})
+
+test("says when a PC could not note the sites", async () => {
+  vi.spyOn(api, "appSites").mockResolvedValue({ sites: [], pc_note: "sites não anotados: o PC usa configuração automática de proxy", pc_note_at: "2026-11-29T10:00:00Z" })
+  render(<AppSites appId={4} canManage={false} />)
+  expect(await screen.findByText(/o PC usa configuração automática de proxy/)).toBeInTheDocument()
+  expect(screen.getByText(/só o Agente atualizado anota/)).toBeInTheDocument()
 })

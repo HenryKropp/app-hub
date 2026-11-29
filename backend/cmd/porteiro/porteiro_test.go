@@ -198,3 +198,72 @@ func TestNewRuleAfterReload(t *testing.T) {
 		t.Fatalf("after reload %d", code)
 	}
 }
+
+// One app holding many open connections cannot exhaust the porteiro that
+// every company shares: past the cap per source, new ones close at once,
+// on the proxy and the database relay alike (review I-6).
+func TestCapPerSource(t *testing.T) {
+	dir := t.TempDir()
+	if err := porteiro.WriteRules(dir, "ziv-apps-1", porteiro.RulesFile{AppID: 1, Subnet: "127.0.0.1/32", Block: true}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "token"), []byte("segredo-do-ziv\n"), 0o600)
+	db, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer db.Close()
+	go func() {
+		for {
+			c, err := db.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	lp, ld, le := listen(t), listen(t), listen(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go serve(ctx, config{Dir: dir, DBTarget: db.Addr().String(), TokenFile: filepath.Join(dir, "token"), Reload: 30 * time.Millisecond, MaxPerSource: 3}, lp, ld, le)
+	time.Sleep(50 * time.Millisecond)
+
+	var held []net.Conn
+	defer func() {
+		for _, c := range held {
+			c.Close()
+		}
+	}()
+	for _, a := range []string{lp.Addr().String(), lp.Addr().String(), ld.Addr().String()} {
+		c, err := net.Dial("tcp", a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, c)
+	}
+	time.Sleep(50 * time.Millisecond)
+	for _, a := range []string{lp.Addr().String(), ld.Addr().String()} {
+		c, err := net.Dial("tcp", a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.SetReadDeadline(time.Now().Add(time.Second))
+		_, err = c.Read(make([]byte, 1))
+		c.Close()
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("%s: connection past the cap stayed open", a)
+		}
+	}
+	// Closing one frees a place.
+	held[0].Close()
+	held = held[1:]
+	time.Sleep(50 * time.Millisecond)
+	c, err := net.Dial("tcp", lp.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if _, err := c.Read(make([]byte, 1)); err == nil {
+		t.Fatal("unexpected data")
+	} else if ne, ok := err.(net.Error); !ok || !ne.Timeout() {
+		t.Fatalf("freed place still refused: %v", err)
+	}
+}

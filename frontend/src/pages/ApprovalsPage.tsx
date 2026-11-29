@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { ChevronRight } from "lucide-react"
 import { LoadError, PageHeader } from "@/components/bits"
 import { RequestCard } from "@/components/governance/RequestCard"
+import { SitesSection } from "@/components/governance/SitesSection"
 import { api, type ApprovalRequest } from "@/lib/api"
 
 const box = "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
@@ -57,6 +58,8 @@ export function ApprovalsPage() {
           )}
         </>
       )}
+      {/* TI decides sites here too, not only admins in Admin (ADR 051). */}
+      <SitesSection />
     </>
   )
 }

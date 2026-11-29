@@ -29,6 +29,9 @@ type config struct {
 	DBTarget  string        // the database the 5433 relay forwards to
 	TokenFile string        // the secret the Ziv sends on the way in
 	Reload    time.Duration // how often the rules are read again
+	// MaxPerSource caps open connections from one address on the proxy
+	// and the database relay together (0 = 256); the way in gets 512.
+	MaxPerSource int
 }
 
 // metadataName is the cloud's metadata server, refused by name too: on GCP
@@ -176,6 +179,73 @@ func (p *porter) entry(c net.Conn) {
 	pipe(c, d)
 }
 
+// perSource counts open connections by source address.
+type perSource struct {
+	mu  sync.Mutex
+	max int
+	n   map[string]int
+}
+
+func (s *perSource) take(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.n[ip] >= s.max {
+		return false
+	}
+	s.n[ip]++
+	return true
+}
+
+func (s *perSource) release(ip string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.n[ip]--; s.n[ip] <= 0 {
+		delete(s.n, ip)
+	}
+}
+
+// limitListener closes, as soon as they arrive, connections past the cap
+// of their source address.
+type limitListener struct {
+	net.Listener
+	lim *perSource
+}
+
+func (l limitListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		ip, _, _ := net.SplitHostPort(c.RemoteAddr().String())
+		if !l.lim.take(ip) {
+			c.Close()
+			continue
+		}
+		return &limitedConn{Conn: c, release: func() { l.lim.release(ip) }}, nil
+	}
+}
+
+type limitedConn struct {
+	net.Conn
+	once    sync.Once
+	release func()
+}
+
+func (c *limitedConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.release)
+	return err
+}
+
+// CloseWrite keeps half-close working for the relays.
+func (c *limitedConn) CloseWrite() error {
+	if w, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return w.CloseWrite()
+	}
+	return c.Close()
+}
+
 func accept(l net.Listener, handle func(net.Conn)) {
 	for {
 		c, err := l.Accept()
@@ -206,9 +276,15 @@ func serve(ctx context.Context, cfg config, proxyL, dbL, entryL net.Listener) er
 			}
 		},
 	}
-	go px.Serve(proxyL)
-	go accept(dbL, p.relayDB)
-	go accept(entryL, p.entry)
+	if cfg.MaxPerSource <= 0 {
+		cfg.MaxPerSource = 256
+	}
+	// The porteiro is shared by every company: one app holding thousands of
+	// sockets must not take it down for the others.
+	apps := &perSource{max: cfg.MaxPerSource, n: map[string]int{}}
+	go px.Serve(limitListener{proxyL, apps})
+	go accept(limitListener{dbL, apps}, p.relayDB)
+	go accept(limitListener{entryL, &perSource{max: 512, n: map[string]int{}}}, p.entry)
 	t := time.NewTicker(cfg.Reload)
 	defer t.Stop()
 	for {

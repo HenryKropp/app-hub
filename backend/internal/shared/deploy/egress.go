@@ -272,7 +272,13 @@ type SiteLog struct {
 	mu        sync.Mutex
 	companies map[string]*sqlc.Queries
 	cleaned   string // the day the old rows were last deleted
+	// pending holds lines already read whose recording failed (the reader
+	// moved past them): they go in again on the next round.
+	pending []egress.Entry
 }
+
+// maxPending bounds the lines kept while the database is down.
+const maxPending = 50000
 
 // NewSiteLog reads dir/registro, keeping how far it read in dir/estado.json.
 func NewSiteLog(dir string) *SiteLog {
@@ -289,6 +295,10 @@ func (l *SiteLog) Add(key string, q *sqlc.Queries) {
 // Ingest records what was written since the last call.
 func (l *SiteLog) Ingest(ctx context.Context) error {
 	entries, err := l.r.Next()
+	l.mu.Lock()
+	entries = append(l.pending, entries...)
+	l.pending = nil
+	l.mu.Unlock()
 	type target struct {
 		ws     string
 		app    int64
@@ -320,6 +330,11 @@ func (l *SiteLog) Ingest(ctx context.Context) error {
 		}
 		if rerr := RecordSiteUse(ctx, q, t.app, t.origin, 0, es); rerr != nil {
 			err = errors.Join(err, rerr)
+			l.mu.Lock()
+			if len(l.pending)+len(es) <= maxPending {
+				l.pending = append(l.pending, es...)
+			}
+			l.mu.Unlock()
 		}
 	}
 	return err

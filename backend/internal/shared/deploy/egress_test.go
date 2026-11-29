@@ -7,8 +7,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 	"time"
 
+	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 	"github.com/HenryKropp/app-hub/backend/internal/egress"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/deploy"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/deploy/deploytest"
@@ -29,7 +32,9 @@ func withPorteiro(t *testing.T, block bool) (*deploytest.Env, string) {
 	t.Helper()
 	e := setup(t)
 	execSQL(t, `UPDATE security_settings SET egress_block = $1, egress_test_new_sites = 'wait'`, block)
-	t.Cleanup(func() { pool.Exec(context.Background(), `UPDATE security_settings SET egress_block = TRUE, egress_test_new_sites = 'wait'`) })
+	t.Cleanup(func() {
+		pool.Exec(context.Background(), `UPDATE security_settings SET egress_block = TRUE, egress_test_new_sites = 'wait'`)
+	})
 	execSQL(t, `DELETE FROM forbidden_sites`)
 	dir := t.TempDir()
 	e.S = e.NewServiceOpts(deploy.Options{PorteiroDir: dir})
@@ -233,5 +238,34 @@ func TestSiteLogReadsBack(t *testing.T) {
 	}
 	if _, ok := got["c.com"]; ok {
 		t.Fatal("another company's line landed here")
+	}
+}
+
+// A database error must not lose the lines already read from the
+// porteiro's log: they go in on the next round (review I-2).
+func TestSiteLogKeepsLinesWhenTheDatabaseFails(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	dir := t.TempDir()
+	now := time.Now()
+	(&porteiro.LogWriter{Dir: dir}).Write(egress.Entry{Scope: "ziv-apps-" + strconv.FormatInt(e.App.ID, 10), Host: "volta.com", Port: 443, Decision: egress.Passed, Start: now, End: now})
+	down, err := pgxpool.New(ctx, pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	down.Close()
+	sl := deploy.NewSiteLog(dir)
+	sl.Add("", sqlc.New(down))
+	if err := sl.Ingest(ctx); err == nil {
+		t.Fatal("a closed database should fail")
+	}
+	sl.Add("", e.Q)
+	if err := sl.Ingest(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	pool.QueryRow(ctx, `SELECT count(*) FROM app_site_use WHERE app_id = $1 AND host = 'volta.com'`, e.App.ID).Scan(&n)
+	if n != 1 {
+		t.Fatalf("rows %d", n)
 	}
 }

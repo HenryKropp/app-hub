@@ -264,6 +264,8 @@ func (h *Handler) updateSecurityApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// external_domains are the app's liberated sites: the porteiro gets them now.
+	h.refreshEgress(r.Context(), id)
 	b.ID, b.Name = id, a.Name
 	writeJSON(w, 200, b)
 }

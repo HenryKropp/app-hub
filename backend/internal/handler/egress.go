@@ -375,12 +375,41 @@ func (h *Handler) appSites(w http.ResponseWriter, r *http.Request) {
 			order = append(order, host)
 		}
 	}
-	out := make([]appSiteJSON, 0, len(order))
+	out := appSitesJSON{Sites: make([]appSiteJSON, 0, len(order))}
 	for _, host := range order {
 		sort.Strings(by[host].Origins)
-		out = append(out, *by[host])
+		out.Sites = append(out.Sites, *by[host])
+	}
+	var at *time.Time
+	if err := h.q.SecurityDB().QueryRow(ctx, `SELECT pc_sites_note, pc_sites_note_at FROM apps WHERE id = $1`, a.ID).Scan(&out.PCNote, &at); err == nil &&
+		at != nil && at.After(time.Now().AddDate(0, 0, -siteUseDays)) {
+		out.PCNoteAt = at
+	} else {
+		out.PCNote = ""
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+type appSitesJSON struct {
+	Sites []appSiteJSON `json:"sites"`
+	// PCNote is why a PC did not note this app's sites (the latest, within
+	// the days the page shows): what the table lacks.
+	PCNote   string     `json:"pc_note"`
+	PCNoteAt *time.Time `json:"pc_note_at"`
+}
+
+// recordPCSitesNote keeps why a PC did not note sites (review I-4).
+func (h *Handler) recordPCSitesNote(ctx context.Context, appID int64, note string) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return
+	}
+	if len(note) > 300 {
+		note = note[:300]
+	}
+	if _, err := h.q.SecurityDB().Exec(context.WithoutCancel(ctx), `UPDATE apps SET pc_sites_note = $2, pc_sites_note_at = now() WHERE id = $1`, appID, note); err != nil {
+		slog.Warn("sites: nota do PC", "app", appID, "err", err)
+	}
 }
 
 func containsStr(list []string, s string) bool {

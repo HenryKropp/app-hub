@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,9 +24,10 @@ type Podman struct {
 	bin       string
 	execAllow map[string]bool
 
-	porteiroImage string    // WithPorteiro
-	porteiroDir   string    // folder shared with the porteiro
-	entradas      *Entradas // local doors to blocked boxes
+	porteiroMu    sync.Mutex // one EnsurePorteiro at a time (app starts run in parallel)
+	porteiroImage string     // WithPorteiro
+	porteiroDir   string     // folder shared with the porteiro
+	entradas      *Entradas  // local doors to blocked boxes
 }
 
 // Option configures NewPodman.
