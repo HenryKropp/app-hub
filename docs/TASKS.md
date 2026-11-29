@@ -74,6 +74,8 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] Henry: domínio próprio + Resend (sem isso, número por e-mail e "esqueci" ficam desligados em produção).
   - [ ] Henry: registrar o app na Microsoft (Entra) e no Google Cloud e pôr as 4 chaves no `ziv.env` (passo a passo em `docs/INFRASTRUCTURE.md`). O Google só sai do modo de teste com domínio verificado.
   - [ ] Deploy, com o "pode" do Henry.
+  - [ ] Risco aceito (ADR 050): Resend configurada mas fora do ar trava a entrada por navegador novo, inclusive de administradores. Se acontecer, o Henry tira `RESEND_API_KEY` do `ziv.env` e reinicia (o número deixa de ser pedido).
+  - [ ] 3 testes de `TeamPage.test.tsx` já falham na `main`: o `henry` de exemplo tem 10 permissões e a lista agora tem 13, então o seletor de cargo não aparece. Atualizar o exemplo.
   - [ ] Para depois: criar empresa nova estando logado só com Microsoft/Google (hoje pede a senha atual; a saída é o cadastro na entrada principal); app autenticador (TOTP), SAML e SCIM só se um cliente pedir.
 - [ ] Fase 2: dados que saem (sites liberados por app com bloqueio, o que vai para a IA e painel de uso, LGPD).
 - [ ] Fase 3: onde os dados moram (servidor no Brasil → híbrido na nuvem do cliente → Ziv inteiro no cliente).

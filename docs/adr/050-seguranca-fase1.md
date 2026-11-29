@@ -85,4 +85,9 @@ registra as decisões de arquitetura; os detalhes estão no desenho e no plano
   porém, dura até 7 dias sem uso ou até a revisão (não há SCIM).
 - Quem só tem SSO não cria empresa nova logado (o `createWorkspace` pede a
   senha atual). A saída é o cadastro de empresa na entrada principal.
+- **Risco aceito:** se a Resend estiver configurada mas fora do ar, ninguém
+  entra por um navegador novo, nem os administradores (o envio do número
+  falha e o login para). Os navegadores já conhecidos e quem entra com
+  Microsoft ou Google continuam entrando. Pular o número quando o envio falha
+  abriria a porta para quem tem só a senha.
 - Migrações 036 a 040.
