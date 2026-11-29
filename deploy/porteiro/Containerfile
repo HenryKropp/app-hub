@@ -1,0 +1,14 @@
+# The porteiro: the box every app's internet goes through (ADR 049).
+# Build from the repository root:
+#   podman build -f deploy/porteiro/Containerfile -t ziv-porteiro .
+FROM golang:1-alpine AS build
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /porteiro ./cmd/porteiro
+
+FROM scratch
+COPY --from=build /porteiro /porteiro
+USER 65534
+ENTRYPOINT ["/porteiro"]
