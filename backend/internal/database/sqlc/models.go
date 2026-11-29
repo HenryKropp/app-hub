@@ -8,6 +8,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccessReview struct {
+	ID         int64              `json:"id"`
+	StartedAt  pgtype.Timestamptz `json:"started_at"`
+	StartedBy  pgtype.Int8        `json:"started_by"`
+	FinishedAt pgtype.Timestamptz `json:"finished_at"`
+	FinishedBy pgtype.Int8        `json:"finished_by"`
+}
+
+type AccessReviewItem struct {
+	ReviewID  int64              `json:"review_id"`
+	PersonID  int64              `json:"person_id"`
+	Decision  string             `json:"decision"`
+	DecidedBy pgtype.Int8        `json:"decided_by"`
+	DecidedAt pgtype.Timestamptz `json:"decided_at"`
+}
+
+type AccessReviewReminder struct {
+	DueAt  pgtype.Timestamptz `json:"due_at"`
+	SentAt pgtype.Timestamptz `json:"sent_at"`
+}
+
 type AgentJob struct {
 	ID              int64              `json:"id"`
 	ComputerID      int64              `json:"computer_id"`

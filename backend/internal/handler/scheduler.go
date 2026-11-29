@@ -34,7 +34,7 @@ func (h *Handler) StartScheduler(ctx context.Context) {
 	go func() {
 		t := time.NewTicker(schedulerEvery)
 		defer t.Stop()
-		var swept time.Time
+		var swept, reminded time.Time
 		for {
 			select {
 			case <-ctx.Done():
@@ -44,6 +44,10 @@ func (h *Handler) StartScheduler(ctx context.Context) {
 				if now.Sub(swept) >= time.Hour {
 					h.revokeIdleComputers(ctx, now)
 					swept = now
+				}
+				if now.Sub(reminded) >= 24*time.Hour {
+					h.remindAccessReview(ctx, now)
+					reminded = now
 				}
 			}
 		}

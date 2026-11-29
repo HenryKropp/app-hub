@@ -20,56 +20,71 @@ const idleComputerLimit = 90 * 24 * time.Hour
 // disablePerson takes a person out of the company without deleting anything:
 // no sign-in, and every session, Claude connection and paired computer ends.
 func (h *Handler) disablePerson(w http.ResponseWriter, r *http.Request) {
-	me, p, ok := h.personToToggle(w, r)
+	me, acc, p, ok := h.personToToggle(w, r)
 	if !ok {
 		return
 	}
-	if p.ID == me.ID {
-		writeError(w, http.StatusBadRequest, "Você não pode desativar a si mesmo.")
-		return
-	}
-	cur, err := h.q.GetRole(r.Context(), p.RoleID)
-	if err != nil {
-		internalError(w, "get role", err)
-		return
-	}
-	if isManager(cur.Permissions) {
-		n, err := h.q.CountManagersExceptPerson(r.Context(), p.ID)
-		if err != nil {
-			internalError(w, "count managers", err)
-			return
-		}
-		if n == 0 {
-			writeError(w, http.StatusConflict, lastManager)
-			return
-		}
-	}
-	err = h.q.InTx(r.Context(), func(q *sqlc.Queries) error {
-		if _, err := q.SetPersonDisabled(r.Context(), sqlc.SetPersonDisabledParams{ID: p.ID, Disabled: true}); err != nil {
-			return err
-		}
-		if err := q.DeletePersonSessions(r.Context(), p.ID); err != nil {
-			return err
-		}
-		if err := forgetBrowsers(r.Context(), q, p.ID); err != nil {
-			return err
-		}
-		if err := q.RevokePersonComputers(r.Context(), p.ID); err != nil {
-			return err
-		}
-		return q.RevokePersonMCPConnections(r.Context(), p.ID)
-	})
-	if err != nil {
-		internalError(w, "disable person", err)
+	if !h.turnOffPerson(w, r.Context(), me, acc, p) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "disabled": true})
 }
 
+// turnOffPerson is the one place a person is disabled (Equipe and the access
+// review): it refuses oneself, someone with more permissions and the last
+// manager, then ends every session, known browser, computer and Claude
+// connection. On refusal it has already answered w.
+func (h *Handler) turnOffPerson(w http.ResponseWriter, ctx context.Context, me sqlc.Person, acc *access.Person, p sqlc.Person) bool {
+	cur, err := h.q.GetRole(ctx, p.RoleID)
+	if err != nil {
+		internalError(w, "get role", err)
+		return false
+	}
+	if !holdsAll(acc, cur.Permissions) {
+		writeError(w, http.StatusForbidden, "Você não pode desativar quem tem mais permissões que você.")
+		return false
+	}
+	if p.ID == me.ID {
+		writeError(w, http.StatusBadRequest, "Você não pode desativar a si mesmo.")
+		return false
+	}
+	if isManager(cur.Permissions) {
+		n, err := h.q.CountManagersExceptPerson(ctx, p.ID)
+		if err != nil {
+			internalError(w, "count managers", err)
+			return false
+		}
+		if n == 0 {
+			writeError(w, http.StatusConflict, lastManager)
+			return false
+		}
+	}
+	err = h.q.InTx(ctx, func(q *sqlc.Queries) error {
+		if _, err := q.SetPersonDisabled(ctx, sqlc.SetPersonDisabledParams{ID: p.ID, Disabled: true}); err != nil {
+			return err
+		}
+		if err := q.DeletePersonSessions(ctx, p.ID); err != nil {
+			return err
+		}
+		if err := forgetBrowsers(ctx, q, p.ID); err != nil {
+			return err
+		}
+		if err := q.RevokePersonComputers(ctx, p.ID); err != nil {
+			return err
+		}
+		return q.RevokePersonMCPConnections(ctx, p.ID)
+	})
+	if err != nil {
+		internalError(w, "disable person", err)
+		return false
+	}
+	return true
+}
+
 // enablePerson lets a disabled person sign in again; computers and Claude
 // connections stay ended and are connected anew.
 func (h *Handler) enablePerson(w http.ResponseWriter, r *http.Request) {
-	_, p, ok := h.personToToggle(w, r)
+	_, _, p, ok := h.personToToggle(w, r)
 	if !ok {
 		return
 	}
@@ -82,31 +97,31 @@ func (h *Handler) enablePerson(w http.ResponseWriter, r *http.Request) {
 
 // personToToggle checks that the caller manages people and holds every
 // permission of the person's role, like changing the role does.
-func (h *Handler) personToToggle(w http.ResponseWriter, r *http.Request) (sqlc.Person, sqlc.Person, bool) {
+func (h *Handler) personToToggle(w http.ResponseWriter, r *http.Request) (sqlc.Person, *access.Person, sqlc.Person, bool) {
 	me, acc, ok := h.requirePerm(w, r, access.ManagePeople)
 	if !ok {
-		return sqlc.Person{}, sqlc.Person{}, false
+		return sqlc.Person{}, nil, sqlc.Person{}, false
 	}
 	id, _ := pathID(r)
 	p, err := h.q.GetPerson(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Pessoa não encontrada.")
-		return sqlc.Person{}, sqlc.Person{}, false
+		return sqlc.Person{}, nil, sqlc.Person{}, false
 	}
 	if err != nil {
 		internalError(w, "get person", err)
-		return sqlc.Person{}, sqlc.Person{}, false
+		return sqlc.Person{}, nil, sqlc.Person{}, false
 	}
 	role, err := h.q.GetRole(r.Context(), p.RoleID)
 	if err != nil {
 		internalError(w, "get role", err)
-		return sqlc.Person{}, sqlc.Person{}, false
+		return sqlc.Person{}, nil, sqlc.Person{}, false
 	}
 	if !holdsAll(acc, role.Permissions) {
 		writeError(w, http.StatusForbidden, "Você não pode desativar quem tem mais permissões que você.")
-		return sqlc.Person{}, sqlc.Person{}, false
+		return sqlc.Person{}, nil, sqlc.Person{}, false
 	}
-	return me, p, true
+	return me, acc, p, true
 }
 
 // revokeIdleComputers ends the access of computers silent for 90 days.
