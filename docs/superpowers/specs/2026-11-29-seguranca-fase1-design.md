@@ -38,7 +38,7 @@ senha", e não dá para ver ou derrubar os aparelhos conectados.
 5. **Abordagens (propostas por mim, "ok" do Henry):**
    - um cadastro só, da Ziv, na Microsoft e no Google, em vez de cada empresa
      registrar o seu;
-   - navegador confiável por 30 dias;
+   - número só em navegador novo (o Henry recusou "confiável por 30 dias": "é um saco");
    - "esqueci minha senha" por e-mail;
    - aparelhos conectados;
    - sessão cai quando o cargo muda;
@@ -131,8 +131,7 @@ Cada item tem teste automático.
   aprovações de apps, não da entrada de pessoas: o SSO sempre cria pedido.
 - **O número por e-mail é pedido no passo da empresa**
   (`/w/<slug>/api/auth/login`), não em `/acesso`, que só lista as empresas.
-  Quem entra em duas empresas recebe um número por empresa, uma vez a cada 30
-  dias por navegador.
+  Quem entra em duas empresas recebe um número por empresa, uma vez por navegador.
 - **Exigir a conta da empresa** (`sso_domains.required`): para quem tem
   e-mail num domínio exigido, o login por senha, o "esqueci minha senha" e a
   troca de senha respondem "Entre com Microsoft". **Exceção:** quem tem
@@ -161,16 +160,19 @@ Cada item tem teste automático.
   empresa, inclusive a principal), se o navegador não for confiável, o Ziv
   manda um número de 6 dígitos ao e-mail da pessoa e responde
   `{needs_code: true, challenge: <id>}`, sem abrir sessão.
-- **Confirmação:** `POST /api/auth/login/code {challenge, code, trust}` abre
+- **Confirmação:** `POST /api/auth/login/code {challenge, code}` abre
   a sessão.
 - **Regras do número:** vale 10 minutos, aceita 5 tentativas erradas e o
   erro é reservado antes de comparar, tudo como no link externo (ADR 045).
   Reusar `extlink.NewCode`/`Hash`. Reenviar gera um número novo e anula o
   anterior, com limite de 5 envios por 15 minutos por pessoa.
-- **Navegador confiável:** a pessoa marca "Confiar neste navegador por 30
-  dias" (marcado por padrão).
-  - Fica um cookie `hub_trusted` (HttpOnly, caminho da empresa) e uma linha
-    em `trusted_browsers` (hash, `person_id`, prazo e navegador).
+- **Navegador conhecido (decisão do Henry, 2026-11-29):** o número é pedido
+  **uma vez por navegador, sem prazo e sem caixinha**. Prazo de 30 dias foi
+  recusado ("é um saco").
+  - Depois do número certo, fica um cookie `hub_trusted` (HttpOnly, caminho
+    da empresa, `Max-Age` de 400 dias, o máximo dos navegadores, renovado a
+    cada login) e uma linha em `trusted_browsers` (hash, `person_id`,
+    navegador, criado e último uso), sem prazo no servidor.
   - Os confiáveis caem quando a pessoa troca ou recupera a senha, é
     desativada ou clica "sair de todos os aparelhos".
 - **Sem e-mail configurado** (`RESEND_API_KEY` vazio, que é o caso de
@@ -219,8 +221,9 @@ Cada item tem teste automático.
 - **Equipe (quem tem `manage_people`):** botão "Desconectar de todos os
   aparelhos" numa pessoa. Apaga as sessões e os navegadores confiáveis dela,
   mas não mexe em computadores nem no Claude. Para isso existe "desativar".
-- **Cargo trocado** (`setPersonRole`): as sessões e os navegadores
-  confiáveis da pessoa caem na mesma transação. Se for o próprio
+- **Cargo trocado** (`setPersonRole`): as sessões da pessoa caem na mesma
+  transação. Os navegadores conhecidos ficam: ela entra de novo só com a
+  senha. Se for o próprio
   administrador trocando o próprio cargo, a sessão atual fica.
 - **Registro:** cada saída.
 
@@ -280,8 +283,8 @@ Cada item tem teste automático.
    autenticador.**
    - O app é mais forte.
    - O e-mail não exige instalar nada e já tem as peças (ADR 045).
-3. **Número a cada entrada ou só em navegador novo** (escolhido: navegador
-   confiável por 30 dias).
+3. **Número a cada entrada ou só em navegador novo** (escolhido: só em navegador
+   novo, sem prazo; o Henry recusou o prazo de 30 dias).
    - A cada entrada é mais seguro, mas faz as pessoas odiarem o Ziv.
 
 ## O que é código e o que precisa do Henry
@@ -331,7 +334,6 @@ Cada item tem teste automático.
 - Pessoa de fora do domínio (terceiro) continua com senha + número, mesmo
   com o SSO exigido.
 - Sem Resend, o número não é pedido. É um aviso no Admin, não um bloqueio.
-- O navegador confiável vem marcado por padrão.
 - O administrador desconecta uma pessoa de todos os aparelhos sem desativá-la.
 - A revisão não desativa ninguém sozinha.
 - Criar empresa estando só com SSO fica fora desta fase.
