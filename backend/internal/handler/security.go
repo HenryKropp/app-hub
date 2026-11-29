@@ -29,6 +29,13 @@ type WorkspaceOptions struct {
 	// ForgotPassword issues a reset link in every company (the main one
 	// included) where this e-mail has an account. The e-mail arrives normalized.
 	ForgotPassword func(ctx context.Context, email string) ([]ResetLink, error)
+	// SSOCompany is the company handler whose sso_domains holds domain, or
+	// (nil, nil); the portal looks in every ready company. nil means only
+	// this company is looked at.
+	SSOCompany func(ctx context.Context, domain string) (*Handler, error)
+	// SSOHome is the principal handler, where Microsoft/Google sign-ins are
+	// stored and the callback lands. nil means this handler.
+	SSOHome func() *Handler
 	// SharedEnabled says whether this company may run screen apps (always
 	// true for the principal company). nil means on.
 	SharedEnabled func(context.Context) bool

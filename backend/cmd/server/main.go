@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/shared/gateway"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/sharedrun"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/supervisor"
+	"github.com/HenryKropp/app-hub/backend/internal/sso"
 	"github.com/HenryKropp/app-hub/backend/internal/vault"
 	"github.com/HenryKropp/app-hub/backend/internal/workspace"
 )
@@ -79,7 +81,7 @@ func main() {
 		}
 		return slug == "principal"
 	}
-	portal, err := workspace.New(ctx, pool, cfg, workspace.WithShared(deps.Attach))
+	portal, err := workspace.New(ctx, pool, cfg, workspace.WithShared(deps.Attach), workspace.WithSSO(ssoProviders(ctx, cfg)))
 	if err != nil {
 		slog.Error("workspace initialization", "err", err)
 		os.Exit(1)
@@ -183,4 +185,39 @@ func startShared(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) sha
 	return sharedrun.Deps{Engine: eng, AdminPool: adminPool, DBHost: cfg.AppsDBHost, DBContainer: cfg.AppsDBContainer, DBAdminUser: adminUser,
 		Vault: v, DataRoot: cfg.SharedDataDir, Domain: cfg.SharedDomain, Scheme: scheme, Secure: cfg.SecureCookies(),
 		MaxApps: cfg.SharedAppsPerCompany, MaxMemoryMB: cfg.SharedAppMaxMemoryMB}
+}
+
+// ssoProviders builds "Entrar com Microsoft/Google" for the providers whose
+// keys are set (ADR 049). The return address is the principal's
+// BASE_URL + /api/sso/callback. A provider that fails to build (keys wrong,
+// provider unreachable) is logged and left off: the Hub still starts.
+func ssoProviders(ctx context.Context, cfg config.Config) map[string]*sso.Provider {
+	out := map[string]*sso.Provider{}
+	redirect := strings.TrimRight(cfg.BaseURL, "/") + "/api/sso/callback"
+	build := []struct {
+		name, id, secret string
+		new              func(context.Context, string, string, string) (*sso.Provider, error)
+	}{
+		{"microsoft", cfg.MicrosoftClientID, cfg.MicrosoftClientSecret, sso.Microsoft},
+		{"google", cfg.GoogleClientID, cfg.GoogleClientSecret, sso.Google},
+	}
+	for _, b := range build {
+		if b.id == "" || b.secret == "" {
+			slog.Info("sso provider off (no keys)", "provider", b.name)
+			continue
+		}
+		if cfg.BaseURL == "" {
+			slog.Warn("sso provider off: BASE_URL is empty", "provider", b.name)
+			continue
+		}
+		dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		p, err := b.new(dctx, b.id, b.secret, redirect)
+		cancel()
+		if err != nil {
+			slog.Error("sso provider off: could not start", "provider", b.name, "err", err)
+			continue
+		}
+		out[b.name] = p
+	}
+	return out
 }

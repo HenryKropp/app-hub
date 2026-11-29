@@ -29,6 +29,13 @@ type Config struct {
 	ResendAPIKey string // RESEND_API_KEY
 	MailFrom     string // MAIL_FROM, ex.: "Ziv <codigo@ziv.app.br>"
 
+	// Entrar com Microsoft/Google (ADR 049); a provider without both keys
+	// is hidden.
+	MicrosoftClientID     string // MICROSOFT_CLIENT_ID
+	MicrosoftClientSecret string // MICROSOFT_CLIENT_SECRET
+	GoogleClientID        string // GOOGLE_CLIENT_ID
+	GoogleClientSecret    string // GOOGLE_CLIENT_SECRET
+
 	AgentBinaryPath string
 
 	SecretKey string // HUB_SECRET_KEY
@@ -85,7 +92,12 @@ func Load() (Config, error) {
 		DevMode:      os.Getenv("DEV_MODE") != "",
 		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
 		MailFrom:     os.Getenv("MAIL_FROM"),
-		SetupCode:    os.Getenv("SETUP_CODE"),
+
+		MicrosoftClientID:     os.Getenv("MICROSOFT_CLIENT_ID"),
+		MicrosoftClientSecret: os.Getenv("MICROSOFT_CLIENT_SECRET"),
+		GoogleClientID:        os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret:    os.Getenv("GOOGLE_CLIENT_SECRET"),
+		SetupCode:             os.Getenv("SETUP_CODE"),
 
 		AgentBinaryPath: os.Getenv("AGENT_BINARY_PATH"),
 	}
@@ -152,6 +164,8 @@ func (c Config) redacted() map[string]any {
 		"Port": c.Port, "DatabaseURL": hideURLPassword(c.DatabaseURL), "BaseURL": c.BaseURL, "DevMode": c.DevMode,
 		"AgentBinaryPath": c.AgentBinaryPath, "SecretKey": hide(c.SecretKey), "OldSecretKeys": len(c.OldSecretKeys),
 		"ResendAPIKey": hide(c.ResendAPIKey), "MailFrom": c.MailFrom,
+		"MicrosoftClientID": c.MicrosoftClientID, "MicrosoftClientSecret": hide(c.MicrosoftClientSecret),
+		"GoogleClientID": c.GoogleClientID, "GoogleClientSecret": hide(c.GoogleClientSecret),
 		"AppsDBAdminURL": hideURLPassword(c.AppsDBAdminURL), "AppsDBHost": c.AppsDBHost,
 		"AppsDBContainer": c.AppsDBContainer, "SharedDomain": c.SharedDomain,
 		"SharedDataDir": c.SharedDataDir, "ContainerEngine": c.ContainerEngine,

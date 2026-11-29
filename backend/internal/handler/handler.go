@@ -21,6 +21,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/access"
 	"github.com/HenryKropp/app-hub/backend/internal/config"
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
+	"github.com/HenryKropp/app-hub/backend/internal/sso"
 	"github.com/HenryKropp/app-hub/backend/internal/vault"
 )
 
@@ -77,7 +78,14 @@ type Handler struct {
 	api http.Handler
 
 	embedCheck func(ctx context.Context, url string, own func(string) bool) bool
+
+	// ssoProviders are the sign-in providers with keys (microsoft, google);
+	// a provider without keys is absent and hidden (ADR 049).
+	ssoProviders map[string]*sso.Provider
 }
+
+// SetSSOProviders sets the Microsoft/Google providers built at startup.
+func (h *Handler) SetSSOProviders(p map[string]*sso.Provider) { h.ssoProviders = p }
 
 func (h *Handler) SetCredentialKeys(k *vault.Keyring) { h.credentialKeys = k }
 
@@ -111,6 +119,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/security/audit", h.securityAudit)
 	mux.HandleFunc("GET /api/security/export", h.securityExport)
 	mux.HandleFunc("POST /api/security/purge", h.securityPurge)
+	h.registerSSODomains(mux)
 	h.registerCredentials(mux)
 	h.registerKeys(mux)
 	h.registerSettings(mux)

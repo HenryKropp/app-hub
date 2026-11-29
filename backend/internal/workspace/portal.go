@@ -24,6 +24,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 	"github.com/HenryKropp/app-hub/backend/internal/handler"
 	"github.com/HenryKropp/app-hub/backend/internal/shared/tenant"
+	"github.com/HenryKropp/app-hub/backend/internal/sso"
 	"github.com/HenryKropp/app-hub/backend/internal/vault"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -49,6 +50,8 @@ type Portal struct {
 	// shared runs on every company's handler (principal included) before
 	// its routes are registered: the shared-app parts are plugged in here.
 	shared func(Company, *handler.Handler)
+	// ssoProviders (Microsoft/Google with keys) go to every company.
+	ssoProviders map[string]*sso.Provider
 	// clock stops every company's schedule clock on Close.
 	clock     context.Context
 	stopClock context.CancelFunc
@@ -70,6 +73,12 @@ type Company struct {
 // databases, folders and app addresses, named by its key (ADR 025).
 func WithShared(fn func(Company, *handler.Handler)) Option {
 	return func(p *Portal) { p.shared = fn }
+}
+
+// WithSSO gives every company the Microsoft/Google providers built at
+// startup (only those with keys).
+func WithSSO(providers map[string]*sso.Provider) Option {
+	return func(p *Portal) { p.ssoProviders = providers }
 }
 
 func New(ctx context.Context, root *pgxpool.Pool, cfg config.Config, opts ...Option) (*Portal, error) {
@@ -173,7 +182,9 @@ func (p *Portal) attach(e *entry) {
 	h := handler.New(sqlc.New(e.pool), cfg)
 	h.SetCredentialKeys(p.credentialKeys)
 	h.SetMail(mail.FromConfig(cfg.ResendAPIKey, cfg.MailFrom, cfg.DevMode))
+	h.SetSSOProviders(p.ssoProviders)
 	opts := handler.WorkspaceOptions{Slug: e.slug, Name: e.name, BasePath: base, Create: p.create, FindLogins: p.findLogins, ForgotPassword: p.forgotPassword}
+	opts.SSOCompany, opts.SSOHome = p.ssoCompany, p.ssoHome
 	slug := e.slug
 	opts.SharedEnabled = func(ctx context.Context) bool { return p.SharedEnabled(ctx, slug) }
 	if e.slug == "principal" {
@@ -507,6 +518,48 @@ func (p *Portal) forgotPassword(ctx context.Context, email string) ([]handler.Re
 		}
 	}
 	return out, nil
+}
+
+// ssoCompany is the handler of the ready company that linked domain, or nil.
+// A company that fails to answer stops the search with an error, so a
+// domain is never treated as free because its owner was unreachable.
+func (p *Portal) ssoCompany(ctx context.Context, domain string) (*handler.Handler, error) {
+	rows, err := p.root.Query(ctx, `SELECT slug FROM public.workspace_registry WHERE ready=TRUE ORDER BY slug`)
+	if err != nil {
+		return nil, err
+	}
+	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	for _, slug := range slugs {
+		p.mu.RLock()
+		e := p.entries[slug]
+		p.mu.RUnlock()
+		if e == nil {
+			if e = p.load(ctx, slug); e == nil {
+				return nil, errors.New("company not loaded: " + slug)
+			}
+		}
+		_, ok, err := e.h.LinkedDomain(ctx, domain)
+		if err != nil {
+			return nil, fmt.Errorf("sso domain in %s: %w", slug, err)
+		}
+		if ok {
+			return e.h, nil
+		}
+	}
+	return nil, nil
+}
+
+// ssoHome is the principal company's handler, where SSO sign-ins land.
+func (p *Portal) ssoHome() *handler.Handler {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if e := p.entries["principal"]; e != nil {
+		return e.h
+	}
+	return nil
 }
 
 var registrySlug = regexp.MustCompile(`^[a-z][a-z0-9-]{2,39}$`)

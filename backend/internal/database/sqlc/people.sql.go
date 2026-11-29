@@ -25,7 +25,7 @@ func (q *Queries) CountPeople(ctx context.Context) (int64, error) {
 const createPerson = `-- name: CreatePerson :one
 INSERT INTO people (name, email, password_hash, role_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at
+RETURNING id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at, sso_subject
 `
 
 type CreatePersonParams struct {
@@ -52,6 +52,7 @@ func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Per
 		&i.RoleID,
 		&i.DisabledAt,
 		&i.LastLoginAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }
@@ -133,7 +134,7 @@ func (q *Queries) DeleteSession(ctx context.Context, token string) error {
 }
 
 const getPerson = `-- name: GetPerson :one
-SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at FROM people WHERE id = $1
+SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at, sso_subject FROM people WHERE id = $1
 `
 
 func (q *Queries) GetPerson(ctx context.Context, id int64) (Person, error) {
@@ -148,12 +149,13 @@ func (q *Queries) GetPerson(ctx context.Context, id int64) (Person, error) {
 		&i.RoleID,
 		&i.DisabledAt,
 		&i.LastLoginAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }
 
 const getPersonByEmail = `-- name: GetPersonByEmail :one
-SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at FROM people WHERE email = $1
+SELECT id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at, sso_subject FROM people WHERE email = $1
 `
 
 func (q *Queries) GetPersonByEmail(ctx context.Context, email string) (Person, error) {
@@ -168,12 +170,13 @@ func (q *Queries) GetPersonByEmail(ctx context.Context, email string) (Person, e
 		&i.RoleID,
 		&i.DisabledAt,
 		&i.LastLoginAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }
 
 const getSessionPerson = `-- name: GetSessionPerson :one
-SELECT p.id, p.name, p.email, p.password_hash, p.created_at, p.role_id, p.disabled_at, p.last_login_at FROM sessions s
+SELECT p.id, p.name, p.email, p.password_hash, p.created_at, p.role_id, p.disabled_at, p.last_login_at, p.sso_subject FROM sessions s
 JOIN people p ON p.id = s.person_id
 WHERE s.token = encode(sha256(convert_to($1::text,'UTF8')),'hex') AND s.expires_at > now()
   AND s.last_used_at > now() - interval '7 days' AND p.disabled_at IS NULL
@@ -191,6 +194,7 @@ func (q *Queries) GetSessionPerson(ctx context.Context, token string) (Person, e
 		&i.RoleID,
 		&i.DisabledAt,
 		&i.LastLoginAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }
@@ -351,7 +355,7 @@ const upsertDevPerson = `-- name: UpsertDevPerson :one
 INSERT INTO people (name, email, password_hash, role_id)
 VALUES ($1, $2, '', (SELECT id FROM roles WHERE key = 'admin'))
 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-RETURNING id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at
+RETURNING id, name, email, password_hash, created_at, role_id, disabled_at, last_login_at, sso_subject
 `
 
 type UpsertDevPersonParams struct {
@@ -371,6 +375,7 @@ func (q *Queries) UpsertDevPerson(ctx context.Context, arg UpsertDevPersonParams
 		&i.RoleID,
 		&i.DisabledAt,
 		&i.LastLoginAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }

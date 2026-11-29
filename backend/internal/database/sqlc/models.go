@@ -446,6 +446,7 @@ type MembershipInvitation struct {
 	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
 	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
 	AcceptedAt pgtype.Timestamptz `json:"accepted_at"`
+	AreaIds    []int64            `json:"area_ids"`
 }
 
 type MembershipRequest struct {
@@ -456,6 +457,7 @@ type MembershipRequest struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	ReviewedAt pgtype.Timestamptz `json:"reviewed_at"`
 	ReviewedBy pgtype.Int8        `json:"reviewed_by"`
+	ViaSso     string             `json:"via_sso"`
 }
 
 type Notice struct {
@@ -493,6 +495,7 @@ type Person struct {
 	RoleID       int64              `json:"role_id"`
 	DisabledAt   pgtype.Timestamptz `json:"disabled_at"`
 	LastLoginAt  pgtype.Timestamptz `json:"last_login_at"`
+	SsoSubject   pgtype.Text        `json:"sso_subject"`
 }
 
 type Role struct {
@@ -670,6 +673,30 @@ type SharedUsage struct {
 	At       pgtype.Timestamptz `json:"at"`
 	MemBytes int64              `json:"mem_bytes"`
 	CpuPct   float32            `json:"cpu_pct"`
+}
+
+type SsoDomain struct {
+	Domain   string             `json:"domain"`
+	Provider string             `json:"provider"`
+	TenantID string             `json:"tenant_id"`
+	Required bool               `json:"required"`
+	LinkedBy pgtype.Int8        `json:"linked_by"`
+	LinkedAt pgtype.Timestamptz `json:"linked_at"`
+}
+
+type SsoRequest struct {
+	State       string             `json:"state"`
+	Provider    string             `json:"provider"`
+	Nonce       string             `json:"nonce"`
+	Verifier    string             `json:"verifier"`
+	Purpose     string             `json:"purpose"`
+	Company     string             `json:"company"`
+	Domain      string             `json:"domain"`
+	PersonID    pgtype.Int8        `json:"person_id"`
+	InviteToken string             `json:"invite_token"`
+	Volta       string             `json:"volta"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	UsedAt      pgtype.Timestamptz `json:"used_at"`
 }
 
 type TrustedBrowser struct {

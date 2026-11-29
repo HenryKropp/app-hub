@@ -92,3 +92,27 @@ func TestOldSecretKeys(t *testing.T) {
 		t.Fatalf("old key printed: %s", s)
 	}
 }
+
+func TestSSOKeysLoadedAndHidden(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("MICROSOFT_CLIENT_ID", "ms-id")
+	t.Setenv("MICROSOFT_CLIENT_SECRET", "ms-segredo-123")
+	t.Setenv("GOOGLE_CLIENT_ID", "g-id")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "g-segredo-456")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MicrosoftClientID != "ms-id" || cfg.MicrosoftClientSecret != "ms-segredo-123" || cfg.GoogleClientID != "g-id" || cfg.GoogleClientSecret != "g-segredo-456" {
+		t.Fatalf("keys not loaded: %+v", cfg.redacted())
+	}
+	out := fmt.Sprintf("%v %+v", cfg, cfg)
+	for _, secret := range []string{"ms-segredo-123", "g-segredo-456"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("secret %q shown", secret)
+		}
+	}
+	if !strings.Contains(out, "ms-id") {
+		t.Fatalf("client id should show: %s", out)
+	}
+}
