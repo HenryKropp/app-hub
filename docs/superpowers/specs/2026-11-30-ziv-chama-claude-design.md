@@ -76,7 +76,7 @@ Nas três, o resultado sobe para o Ziv (§6).
 - **Versão esperando aprovação** (com "aprovar antes de aparecer" ligado): a página, as ferramentas do conector (`usar_skill`, `arquivo_skill`, `skills`, `buscar`) e o ▶ entregam a **última versão aprovada**, como nos apps. A versão nova só aparece para quem cuida da skill, quem pode editar e quem aprova. Essas pessoas podem rodar a versão nova **com janela**, para testar, antes da aprovação. Skill nova sem versão aprovada só aparece para essas pessoas.
 - **"Pedir para abrir" continua separado.** Ele trata de quem vê (público), e a aprovação nova trata da versão. São dois pedidos que podem existir ao mesmo tempo.
 - **Só o Claude Code instalado no Windows.** O Claude Code dentro do WSL não conta nesta rodada.
-- **Onde guardar:** os arquivos ficam no disco do servidor, na pasta de dados da empresa, e não no Postgres. Uma limpeza diária apaga os que passaram do prazo. O texto fica no banco.
+- **Onde guardar:** no banco, como as evidências dos testes. Assim cada empresa fica separada e entra na cópia do banco. Uma limpeza de hora em hora apaga o conteúdo dos arquivos que passaram do prazo. O texto continua guardado. (Antes do plano eu tinha pensado no disco; mudei para seguir o jeito que o Ziv já guarda evidências.)
 - **Fora desta rodada:** claude.ai ou app do Claude por link (o Ziv não veria o resultado), rodar no servidor, e-mail com o resultado (depende do domínio e da Resend, que estão parados), skill que pede coisas no meio da execução sem janela.
 
 ## 5. Como funciona por dentro
