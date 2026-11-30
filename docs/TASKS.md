@@ -63,7 +63,7 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] `--read-only` nas caixas: não testado (sem Podman nesta máquina); testar com os apps no ar antes de ligar.
   - [ ] Bibliotecas do site: sobra 1 falha alta (`undici`, via jsdom e o CLI do shadcn, que não vão para o navegador). Corrigir com versão maior do jsdom e passando o `shadcn` para `devDependencies`.
   - [ ] Testes que falham só no Windows (Podman falso, links simbólicos, tempo esgotado em 3 testes da Equipe): conferir no GitHub, que roda em Linux.
-- [ ] Fase 1: quem entra. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase1-design.md`, plano `docs/superpowers/plans/2026-11-29-seguranca-fase1.md`, ADR 050, branch `seguranca-fase1` (2026-11-29). Juntada ao `main` em 2026-11-30 com as Fases 2 e 4 (testes completos passando); **falta o deploy, só com o "pode" do Henry**.
+- [ ] Fase 1: quem entra. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase1-design.md`, plano `docs/superpowers/plans/2026-11-29-seguranca-fase1.md`, ADR 050, branch `seguranca-fase1` (2026-11-29). Juntada ao `main` em 2026-11-30 com as Fases 2 e 4 (testes completos passando); **no ar desde 2026-11-30** (migrações 036–041 aplicadas; SSO desligado até as chaves).
   - [x] Entrar com Microsoft ou Google (um cadastro da Ziv em cada; PKCE, state e nonce); a empresa liga o domínio dela, sem prova por DNS (quem liga primeiro fica com ele); domínios pessoais recusados.
   - [x] "Exigir" a conta da empresa: senha, esqueci e número deixam de valer para o domínio e as sessões com senha caem; quem gerencia pessoas e quem é de fora do domínio continuam com senha.
   - [x] Pessoa nova com o @ da empresa entra por convite (cargo e áreas já escolhidos) ou por pedido de entrada; identidade amarrada no primeiro login, com "soltar" pelo administrador.
@@ -73,7 +73,7 @@ Cada fase ganha o próprio desenho antes de construir.
   - [x] Revisão de acessos a cada 3 meses (continua/remover, CSV para a TI, lembrete por e-mail).
   - [ ] Henry: domínio próprio + Resend (sem isso, número por e-mail e "esqueci" ficam desligados em produção).
   - [ ] Henry: registrar o app na Microsoft (Entra) e no Google Cloud e pôr as 4 chaves no `ziv.env` (passo a passo em `docs/INFRASTRUCTURE.md`). O Google só sai do modo de teste com domínio verificado.
-  - [ ] Deploy, com o "pode" do Henry.
+  - [x] Deploy (2026-11-30, com o "pode" do Henry; cópia do banco feita antes).
   - [ ] Risco aceito (ADR 050): Resend configurada mas fora do ar trava a entrada por navegador novo, inclusive de administradores. Se acontecer, o Henry tira `RESEND_API_KEY` do `ziv.env` e reinicia (o número deixa de ser pedido).
   - [x] 3 testes de `TeamPage.test.tsx` falhavam: o `henry` de exemplo tinha 10 permissões e a lista tem 13. O exemplo agora usa a lista inteira (`PERMISSIONS`), corrigido em 2026-11-30.
   - [ ] Para depois: criar empresa nova estando logado só com Microsoft/Google (hoje pede a senha atual; a saída é o cadastro na entrada principal); app autenticador (TOTP), SAML e SCIM só se um cliente pedir.
@@ -87,7 +87,8 @@ Cada fase ganha o próprio desenho antes de construir.
     - [x] Agente anota os sites no PC e barra os proibidos; encadeia no proxy da empresa; PAC não anota.
     - [x] Telas: "Sites que este app usa", Admin → Sites, sites no pedido de aprovação.
     - [x] Juntada com Fase 0 e Fase 1 (2026-11-30); migração renumerada para `041_egress.sql` (a Fase 1 usa a 040); Agente sobe para 0.6.0.
-    - [ ] Com o "pode" do Henry: deploy e lista da VM e dos PCs (`docs/superpowers/specs/2026-11-29-apps-acessando-fora-vm.md`), inclusive PC atrás de proxy de empresa.
+    - [x] Deploy (2026-11-30): imagem do porteiro montada, `PORTEIRO_IMAGE` com uma linha só no `ziv.env`.
+    - [ ] Resto da lista da VM e dos PCs (porteiro sobe com a 1ª caixa de app) (`docs/superpowers/specs/2026-11-29-apps-acessando-fora-vm.md`), inclusive PC atrás de proxy de empresa.
   - [ ] O que vai para a IA e painel de uso.
   - [ ] LGPD.
 - [ ] Fase 3: onde os dados moram (servidor no Brasil → híbrido na nuvem do cliente → Ziv inteiro no cliente).
