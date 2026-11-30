@@ -60,7 +60,7 @@ export function SkillRunDialog({ skill, computerName, open, onClose }: { skill: 
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Rodar "{skill.name}" no meu Claude</DialogTitle>
+          <DialogTitle className="pr-6">Rodar "{skill.name}" no meu Claude</DialogTitle>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 text-sm">
           <dt className="text-muted-foreground">Computador</dt>
