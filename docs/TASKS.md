@@ -114,7 +114,7 @@ Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs
 - [x] Ferramentas do Claude: `skills`, `usar_skill`, `arquivo_skill`, `guardar_skill`; `buscar` acha skills.
 - [x] Telas: aba Skills, página da skill, Adicionar skill, "Skills pedindo para abrir" em Aprovações.
 - [x] Merge (1559bf3) e deploy em 2026-11-30 com o OK do Henry; cópia do banco antes (`ziv-20261130-1544`).
-- [ ] Teste prático do Henry: pelo Claude, "guarda essa skill no Ziv"; ver na aba Skills; em outra conversa, "use a skill … do Ziv"; pedir para abrir e o líder abrir em Aprovações.
+- [x] Teste prático do Henry (2026-11-30, empresa Teste): guardou "Resumo de reunião" pelo Claude Code, viu na aba Skills, usou em outra conversa (uso anotado) e abriu para a empresa. O pedido de quem não é líder foi testado só no Ziv local.
 - [x] Documento de segurança, seção 9: linha das skills.
 - [ ] Próxima rodada: bloco "Quem cuida" (dono, reserva, etiquetas) e acessos na página da skill; trocar o dono; "Recusar" pedido de abrir e contar esses pedidos no número de Aprovações.
 - [ ] Depois: skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin, apagar área com skills.
