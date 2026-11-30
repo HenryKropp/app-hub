@@ -3,8 +3,8 @@
 Papéis para a TI de quem avalia o Ziv (Fase 4 do roteiro de segurança,
 `docs/superpowers/specs/2026-11-29-seguranca-fase4-design.md`).
 
-**Última conferência contra o código:** 29/11/2026, `main` em `6aaf336`
-(Agente 0.5.2). Ao mudar o produto, conferir de novo e subir a versão.
+**Última conferência contra o código:** 30/11/2026, depois do deploy das
+Fases 1 e 2 (`main` em `86c2be8`, Agente 0.6.0). Ao mudar o produto, conferir de novo e subir a versão.
 
 ## O que mandar a cada pedido
 
@@ -22,7 +22,7 @@ Papéis para a TI de quem avalia o Ziv (Fase 4 do roteiro de segurança,
 
 | Arquivo | Situação |
 |---|---|
-| `01-documento-de-seguranca.md` | Pronto para enviar (v0.1) |
+| `01-documento-de-seguranca.md` | Pronto para enviar (v0.2) |
 | `02-dpa.md` | **RASCUNHO**, para advogado |
 | `03-anexo-financeiro-cmn-4893.md` | **RASCUNHO**, para advogado |
 | `04-suboperadores.md` | Pronto (v0.1) |

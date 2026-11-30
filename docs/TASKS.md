@@ -100,7 +100,7 @@ Cada fase ganha o próprio desenho antes de construir.
   - [x] Plano de incidentes (aviso ao cliente em até 48 h) e políticas de segurança, acessos, desenvolvimento seguro e retenção.
   - [x] Decisões do Henry (2026-11-29): sem empresa aberta ainda; ele é o encarregado, com `privacidade@` no domínio próprio; histórico de execuções enquanto durar o contrato, registros 5 anos, cópias 30 dias, fim do contrato 30 + 60 dias.
   - [ ] Henry: advogado, empresa, domínio e e-mail `privacidade@`, ato do encarregado e substituto, regra de 30 dias no bucket, registro de incidentes, confirmações do questionário (`docs/seguranca/PENDENCIAS.md`).
-  - [ ] Depois do deploy das Fases 1 e 2: passar o que elas trazem de "em construção" para "existe hoje" no documento de segurança e no questionário.
+  - [x] Depois do deploy das Fases 1 e 2: marcas atualizadas (2026-11-30, documento v0.2). SSO, número por e-mail e "esqueci" seguem "em construção" até domínio, Resend e cadastros.
   - [ ] Página de segurança no site (é código; depois do documento aprovado).
   - [ ] Teste de invasão, ferramenta de conformidade, ISO 27001: decisões de custo do Henry.
 

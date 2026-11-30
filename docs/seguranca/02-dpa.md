@@ -201,7 +201,10 @@ As medidas estão no **documento de segurança do Ziv** (versão de
   tela (só dono ou administrador vê, com registro) e nunca enviados à IA.
 - Separação por empresa (um schema por empresa); cada app compartilhado em
   caixa isolada com banco próprio.
-- Cargos, áreas, acesso por app e aprovações (líder e TI).
+- Cargos, áreas, acesso por app e aprovações (líder e TI); lista de
+  aparelhos conectados e revisão de acessos a cada 3 meses.
+- Saída dos apps para a internet só pelo porteiro do Ziv, com anotação de
+  cada site, lista de sites proibidos e trava "só sites aprovados".
 - Atualização do Agente com assinatura digital, chave fora do servidor.
 - Registro de ações com quem, quando, IP e navegador.
 - Cópia diária cifrada com chave que o servidor não tem, fora da máquina.

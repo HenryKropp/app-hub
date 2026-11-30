@@ -20,10 +20,10 @@ Quem decide é o **administrador do cliente**. O Ziv oferece as ferramentas:
 | Desativar pessoa (derruba sessões, PCs e conexões do Claude de uma vez) | **[Existe hoje]** |
 | Sessão cai após 7 dias sem uso (máximo 30 dias); PC sem contato por 90 dias perde o acesso; conexão "código" do Claude vence em 90 dias | **[Existe hoje]** |
 | Limite de tentativas de senha | **[Existe hoje]** |
-| Login com Google e Microsoft; segundo fator obrigatório para administradores | **[Em construção]** |
-| Trocar e recuperar a senha pela própria pessoa | **[Em construção]** |
-| Lista de sessões ativas; sessões caem ao trocar o cargo | **[Em construção]** |
-| Revisão periódica de acessos (o administrador confirma quem continua) | **[Em construção]** |
+| Trocar a própria senha (derruba os outros aparelhos) | **[Existe hoje]** |
+| Lista de aparelhos conectados; sessões caem ao trocar o cargo | **[Existe hoje]** |
+| Revisão de acessos a cada 3 meses (o administrador confirma quem continua; CSV para a TI) | **[Existe hoje]** |
+| Login com Google e Microsoft; segundo fator por e-mail em navegador novo, para todos; esqueci minha senha | **[Em construção]**: construído, liga quando houver domínio próprio, envio de e-mail e cadastros na Microsoft e no Google |
 
 **Recomendação ao cliente:** revisar a lista de pessoas e de cargos a cada 3
 meses e desativar no mesmo dia quem sair da empresa.

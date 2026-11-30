@@ -57,9 +57,10 @@ o que providenciar. Nada aqui foi feito no servidor.
 Para ninguém prometer mais do que o produto faz. Cada item está marcado nos
 documentos como "em construção" ou "planejado":
 
-- Login com Google/Microsoft, segundo fator, trocar e recuperar a senha
-  (Fase 1). **Hoje ninguém consegue trocar a própria senha.**
-- Bloquear os sites que os apps acessam; registro do que vai para a IA;
+- Login com Google/Microsoft, segundo fator por e-mail e "esqueci minha
+  senha" (Fase 1): construídos e no ar desde 30/11/2026, mas só ligam com
+  domínio próprio, Resend e os cadastros na Microsoft e no Google.
+- Registro do que vai para a IA;
   apagar pessoa ou empresa; exportar dados de uma pessoa; apagar dados
   antigos sozinho (Fase 2).
 - Servidor no Brasil, híbrido, Ziv inteiro no cliente, chave por empresa,

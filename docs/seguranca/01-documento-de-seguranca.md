@@ -1,6 +1,6 @@
 # Ziv: segurança e caminho dos dados
 
-**Versão 0.1 · 29/11/2026** · Público: equipes de TI, segurança e privacidade
+**Versão 0.2 · 30/11/2026** · Público: equipes de TI, segurança e privacidade
 que avaliam o Ziv. Conferido contra o código em produção nessa data.
 
 Neste documento, cada item leva uma de três marcas:
@@ -103,9 +103,21 @@ Ver seção 9, "O que vai para a IA".
   do Ziv é negado a outros usuários.
 - Para abrir um app compartilhado, a pessoa precisa estar logada no Ziv e ter
   permissão naquele app.
-- **Limite conhecido:** hoje a caixa ainda pode acessar qualquer site da
-  internet. **[Em construção]** Cada app vai declarar os sites que usa, a TI
-  aprova e o Ziv bloqueia o resto (Fase 2).
+- **Sites que os apps acessam [Existe hoje]:** cada app declara os sites que
+  usa; a aprovação de uma pessoa libera esses sites. A empresa mantém uma
+  lista de sites proibidos: versão que usa site proibido é recusada. Toda
+  saída do servidor passa por um porteiro, que recusa endereços internos
+  (inclusive o servidor de metadados da nuvem) e anota site, horário e
+  volume (não o conteúdo; https não é aberto). A TI vê isso em "Sites que
+  este app usa" e no Admin.
+- **Trava "Bloquear sites fora da lista":** ligada nas empresas novas;
+  desligada nas que já usavam o Ziv antes de 30/11/2026, que só anotam e
+  barram os proibidos até a TI ligar. Ligada, o app não alcança nenhum site
+  fora da lista e, se o porteiro falhar, o app fica sem saída (falha
+  fechada).
+- **No PC** o Agente anota os sites e barra os proibidos, mas não trava: um
+  app que ignora o proxy sai direto. Com configuração automática de proxy
+  (PAC) o Agente não anota e avisa.
 
 ### 3.5 Links externos **[Existe hoje]**
 Quem tem a permissão pode gerar um link para mostrar uma página (artifact) a
@@ -175,15 +187,32 @@ no **cofre do app**, nunca no código.
 - Proteções contra pedidos forjados de outros sites (CSRF): conferência de
   origem, recusa de pedidos de outro site e só JSON nas alterações.
 
-### 7.2 Em construção **[Em construção]** (Fase 1)
-- Login com Google e Microsoft.
-- Segundo fator (app autenticador), obrigatório para administradores.
-- Trocar e recuperar a senha pela própria pessoa. **Hoje não existe:** a
-  senha é definida na criação da conta.
-- Lista de sessões ativas e sessões que caem ao trocar o cargo.
-- Revisão periódica de acessos pelo administrador.
+### 7.2 Contas e sessões **[Existe hoje]**
+- Trocar a própria senha (derruba os outros aparelhos).
+- **Aparelhos conectados:** cada pessoa vê e encerra as próprias sessões; o
+  administrador desconecta alguém de todos os aparelhos sem desativá-lo.
+  Trocar o cargo derruba as sessões da pessoa.
+- **Revisão de acessos a cada 3 meses:** quem gerencia pessoas marca
+  "continua" ou "remover" para cada pessoa e exporta em CSV para a TI.
 
-### 7.3 Permissões **[Existe hoje]**
+### 7.3 Construído, ligado quando houver envio de e-mail e cadastros **[Em construção]**
+O código está em produção, mas estes itens ainda não valem para clientes:
+dependem do domínio próprio do Ziv, do envio de e-mail e dos cadastros na
+Microsoft e no Google.
+- **Entrar com Microsoft ou Google** (OpenID Connect com PKCE). A empresa
+  liga o domínio dela e pode exigir a conta da empresa: senha deixa de valer
+  para as pessoas do domínio (menos quem gerencia pessoas, para o caso de o
+  provedor cair).
+- **Segundo fator:** número de 6 dígitos por e-mail depois da senha certa,
+  para todos, inclusive administradores, sempre que a pessoa entra por um
+  navegador novo. Quem entra com Microsoft ou Google usa o segundo fator do
+  provedor.
+- **Esqueci minha senha** por link de uso único no e-mail.
+- Lembrete da revisão de acessos por e-mail.
+
+**[Planejado]**, se um cliente pedir: app autenticador (TOTP), SAML e SCIM.
+
+### 7.4 Permissões **[Existe hoje]**
 - **Cargos** com permissões separadas (registrar apps, ver tudo, gerir
   pessoas, gerir servidor, compartilhar por link, aprovar como TI, usar o
   Claude etc.), **áreas** com líderes e **acesso por app**.
@@ -199,7 +228,7 @@ no **cofre do app**, nunca no código.
   compartilhado aberto, perde o acesso em até 5 minutos. Ninguém desativa a
   si mesmo nem o último gestor.
 
-### 7.4 Agente no PC **[Existe hoje]**
+### 7.5 Agente no PC **[Existe hoje]**
 - Instala sem administrador, na pasta do usuário, e roda com as permissões do
   usuário do Windows. Pode ser desinstalado pelo Windows.
 - **Ligar um PC exige aprovação de uma pessoa logada** no Ziv (o pedido vale

@@ -108,12 +108,12 @@ de segurança.
 | # | Pergunta | Resposta | Explicação |
 |---|---|---|---|
 | IAM-1 | Há controle de acesso por papéis? | Sim | Cargos com permissões separadas, áreas com líderes, acesso por app, aprovação da TI. |
-| IAM-2 | Há SSO (SAML/OIDC)? | Não | Login com Google e Microsoft **em construção**. SAML se um cliente pedir. |
-| IAM-3 | Há segundo fator (MFA)? | Não | **Em construção**, obrigatório para administradores. |
-| IAM-4 | Há política de senha? | Parcial | Mínimo de 8 caracteres e limite de tentativas. Troca e recuperação da senha pela pessoa: **em construção**. |
+| IAM-2 | Há SSO (SAML/OIDC)? | Não | Login com Google e Microsoft (OIDC) construído; **em construção** até os cadastros nos provedores. SAML se um cliente pedir. |
+| IAM-3 | Há segundo fator (MFA)? | Não | Número por e-mail em navegador novo, para todos, construído; **em construção** até o envio de e-mail ser ligado. Com SSO, vale o segundo fator do provedor. |
+| IAM-4 | Há política de senha? | Parcial | Mínimo de 8 caracteres e limite de tentativas. A pessoa troca a própria senha. Recuperação por e-mail: **em construção** (liga com o envio de e-mail). |
 | IAM-5 | Sessões expiram? | Sim | 7 dias sem uso, máximo 30 dias. Cookie `HttpOnly`, `Secure`, `SameSite=Lax`. |
 | IAM-6 | É possível desligar uma pessoa de uma vez? | Sim | Desativar derruba sessões, PCs e conexões do Claude. |
-| IAM-7 | Há revisão periódica de acessos? | Não | **Em construção.** |
+| IAM-7 | Há revisão periódica de acessos? | Sim | A cada 3 meses: o administrador marca quem continua e exporta em CSV. |
 | IAM-8 | Acesso privilegiado da equipe do Ziv é controlado? | Sim | Servidor só por chave SSH; conta das cópias só grava; contas da equipe com segundo fator **[Henry confirmar]**. |
 
 ## IPY: Interoperabilidade e portabilidade
@@ -129,7 +129,7 @@ de segurança.
 |---|---|---|---|
 | IVS-1 | A rede é segmentada? | Parcial | Só HTTPS aberto para fora; portal atende só a própria máquina; banco fechado para fora pelo firewall do Google; rede própria por app. As caixas dos apps alcançam o Postgres (protegido por usuário e senha por banco) e a internet. |
 | IVS-2 | Os apps dos clientes ficam isolados? | Sim | Contêiner Podman sem privilégio de administrador, `--cap-drop=ALL`, `no-new-privileges`, limite de processos, memória e CPU; banco próprio por app, sem acesso ao banco do Ziv; sem acesso ao portal por dentro da máquina nem ao servidor de identidade do Google. |
-| IVS-3 | Os apps podem acessar a internet? | Sim (limite) | Hoje sim. Liberar só os sites aprovados pela TI **em construção**. |
+| IVS-3 | Os apps podem acessar a internet? | Sim (limite) | Só pelo porteiro do Ziv, que anota cada site e recusa endereços internos. Sites proibidos pela empresa são barrados. A trava "só sites aprovados" vem ligada em empresas novas; nas antigas, a TI liga. |
 | IVS-4 | Os clientes ficam separados entre si? | Sim (lógico) | Schema por empresa. Mesmo usuário de banco e mesma chave para todas; separação por credencial **planejada**. |
 | IVS-5 | O sistema operacional é atualizado? | Sim | Ubuntu 24.04 LTS, que instala as atualizações de segurança sozinho no padrão da imagem do Google Cloud. **[Conferir na VM antes de enviar]** |
 
