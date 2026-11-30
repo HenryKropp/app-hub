@@ -21,19 +21,15 @@ type tree struct {
 
 func attachTree(cmd *exec.Cmd) tree {
 	t := tree{cmd: cmd}
-	job, err := windows.CreateJobObject(nil, nil)
+	p, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	if err != nil {
-		slog.Warn("job object", "err", err)
+		slogWarnJob(err)
 		return t
 	}
-	p, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
-	if err == nil {
-		err = windows.AssignProcessToJobObject(job, p)
-		windows.CloseHandle(p)
-	}
+	job, err := jobFor(p)
+	windows.CloseHandle(p)
 	if err != nil {
-		slog.Warn("assign job object", "err", err)
-		windows.CloseHandle(job)
+		slogWarnJob(err)
 		return t
 	}
 	t.job = job
@@ -52,3 +48,18 @@ func (t tree) close() {
 		windows.CloseHandle(t.job)
 	}
 }
+
+// jobFor puts process p in a new job object (that does not kill on close).
+func jobFor(p windows.Handle) (windows.Handle, error) {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	if err := windows.AssignProcessToJobObject(job, p); err != nil {
+		windows.CloseHandle(job)
+		return 0, err
+	}
+	return job, nil
+}
+
+func slogWarnJob(err error) { slog.Warn("job object", "err", err) }

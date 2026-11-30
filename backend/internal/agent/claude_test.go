@@ -376,3 +376,16 @@ func TestCmdLineQuotesEverything(t *testing.T) {
 		t.Error("bad arg accepted")
 	}
 }
+
+func TestQuotedLineForExe(t *testing.T) {
+	line, err := quotedLine(`C:\Users\Jo Silva\.local\bin\claude.exe`, []string{"--session-id", "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4", "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."})
+	want := `"C:\Users\Jo Silva\.local\bin\claude.exe" "--session-id" "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4" "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."`
+	if err != nil || line != want {
+		t.Fatalf("got %s (%v)", line, err)
+	}
+	for _, args := range [][]string{{`a"b`}, {"a & b"}, {`pasta\`}, {"a\nb"}} {
+		if _, err := quotedLine(`C:\claude.exe`, args); err == nil {
+			t.Errorf("%q accepted", args)
+		}
+	}
+}

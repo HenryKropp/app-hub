@@ -61,10 +61,10 @@ func checkCmdArgs(args []string) error {
 	return nil
 }
 
-// cmdLine builds the command line that runs a .cmd/.bat Claude Code through
-// cmd.exe: /s with the whole line in one pair of quotes, and every part
-// quoted, so & ^ ( ) in the path stay plain characters.
-func cmdLine(comspec, path string, args []string) (string, error) {
+// quotedLine writes path and args as a Windows command line with every part
+// in quotes. It refuses cmd's special characters (and a trailing backslash,
+// which would escape the closing quote), so the line splits only where meant.
+func quotedLine(path string, args []string) (string, error) {
 	if strings.ContainsAny(path, "\"%!\r\n") || strings.HasSuffix(path, `\`) {
 		return "", fmt.Errorf("caminho do claude não permitido: %q", path)
 	}
@@ -78,7 +78,18 @@ func cmdLine(comspec, path string, args []string) (string, error) {
 		}
 		parts = append(parts, `"`+a+`"`)
 	}
-	return `"` + comspec + `" /d /v:off /s /c "` + strings.Join(parts, " ") + `"`, nil
+	return strings.Join(parts, " "), nil
+}
+
+// cmdLine builds the command line that runs a .cmd/.bat Claude Code through
+// cmd.exe: /s with the whole line in one pair of quotes, and every part
+// quoted, so & ^ ( ) in the path stay plain characters.
+func cmdLine(comspec, path string, args []string) (string, error) {
+	inner, err := quotedLine(path, args)
+	if err != nil {
+		return "", err
+	}
+	return `"` + comspec + `" /d /v:off /s /c "` + inner + `"`, nil
 }
 
 // containsHome tells whether folder is the user's home folder or one above
