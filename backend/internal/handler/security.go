@@ -430,11 +430,12 @@ func (h *Handler) securityPurge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// One statement is atomic; preserve active executions and audit records.
-	var n int64
-	err = h.q.SecurityDB().QueryRow(r.Context(), `WITH old AS (SELECT id FROM runs WHERE status IN ('done','no_files','error','interrupted','stopped') AND finished_at < now()-make_interval(days=>$1)), jobs AS (DELETE FROM agent_jobs WHERE run_id IN(SELECT id FROM old)), removed AS (DELETE FROM runs WHERE id IN(SELECT id FROM old) RETURNING id) SELECT count(*) FROM removed`, s.RetentionDays).Scan(&n)
+	var n, skills int64
+	// Skill runs go in the same statement; their files and jobs follow by cascade.
+	err = h.q.SecurityDB().QueryRow(r.Context(), `WITH old AS (SELECT id FROM runs WHERE status IN ('done','no_files','error','interrupted','stopped') AND finished_at < now()-make_interval(days=>$1)), jobs AS (DELETE FROM agent_jobs WHERE run_id IN(SELECT id FROM old)), removed AS (DELETE FROM runs WHERE id IN(SELECT id FROM old) RETURNING id), old_skill AS (SELECT id FROM skill_runs WHERE status IN ('done','error','interrupted') AND finished_at < now()-make_interval(days=>$1)), removed_skill AS (DELETE FROM skill_runs WHERE id IN(SELECT id FROM old_skill) RETURNING id) SELECT (SELECT count(*) FROM removed), (SELECT count(*) FROM removed_skill)`, s.RetentionDays).Scan(&n, &skills)
 	if err != nil {
 		internalError(w, "retention purge", err)
 		return
 	}
-	writeJSON(w, 200, map[string]int64{"deleted_runs": n})
+	writeJSON(w, 200, map[string]int64{"deleted_runs": n, "deleted_skill_runs": skills})
 }

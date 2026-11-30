@@ -549,19 +549,21 @@ FROM (
     FROM skill_runs sr
     JOIN skills s ON s.id = sr.skill_id
     JOIN people sp ON sp.id = sr.person_id
-    WHERE (sr.person_id = $1 OR sr.skill_id = ANY($4::bigint[]))
+    WHERE $4::boolean
+      AND (sr.person_id = $1 OR sr.skill_id = ANY($5::bigint[]))
       AND ($3::bigint = 0 OR sr.id < $3::bigint)
 ) u
 ORDER BY u.id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListRunsParams struct {
-	PersonID int64   `json:"person_id"`
-	AppIds   []int64 `json:"app_ids"`
-	Before   int64   `json:"before"`
-	SkillIds []int64 `json:"skill_ids"`
-	Lim      int32   `json:"lim"`
+	PersonID   int64   `json:"person_id"`
+	AppIds     []int64 `json:"app_ids"`
+	Before     int64   `json:"before"`
+	WithSkills bool    `json:"with_skills"`
+	SkillIds   []int64 `json:"skill_ids"`
+	Lim        int32   `json:"lim"`
 }
 
 type ListRunsRow struct {
@@ -581,12 +583,14 @@ type ListRunsRow struct {
 }
 
 // App runs and skill runs in one history, newest first (they share runs_id_seq).
-// Skill rows carry the skill id in app_id and the skill name in app_name.
+// Skill rows carry the skill id in app_id and the skill name in app_name;
+// with_skills=false leaves them out (the Home shows apps only).
 func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error) {
 	rows, err := q.db.Query(ctx, listRuns,
 		arg.PersonID,
 		arg.AppIds,
 		arg.Before,
+		arg.WithSkills,
 		arg.SkillIds,
 		arg.Lim,
 	)

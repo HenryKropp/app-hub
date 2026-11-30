@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
+	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 )
 
 func TestMigrationColumnsExist(t *testing.T) {
@@ -126,5 +127,79 @@ func TestListRunsScopesAndPages(t *testing.T) {
 	}
 	if code := admin.do("GET", "/api/runs?before=x", nil, nil); code != http.StatusBadRequest {
 		t.Fatalf("before inválido %d", code)
+	}
+}
+
+func TestMyRunsMixesSkillRuns(t *testing.T) {
+	admin, h := newPoolClient(t)
+	setupAdmin(t, admin)
+	h.runsPage = 2
+	pairComputer(t, admin, "PC")
+	pc := computerID(t, "PC")
+	app := insertApp(t, filesPrepManifest())
+	skill := createSkill(t, admin, skillBody(reportSkillMD))
+	ctx := context.Background()
+	// Ids interleave: app, skill, app, skill.
+	var ids []int64
+	for i := range 2 {
+		r, err := h.q.CreateRun(ctx, sqlc.CreateRunParams{AppID: app, PersonID: 1, ComputerID: pc, OutputFolder: `C:\R` + strconv.Itoa(i), Origin: "manual", Inputs: []byte(`{}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, r.ID)
+		ids = append(ids, seedSkillRun(t, h, skill.ID, 1, pc, `C:\S`+strconv.Itoa(i)))
+	}
+	var p1, p2 runListJSON
+	admin.do("GET", "/api/runs", nil, &p1)
+	if len(p1.Items) != 2 || !p1.More || p1.Items[0].ID != ids[3] || p1.Items[0].Kind != "skill" || p1.Items[0].AppName != skill.Name || p1.Items[0].AppID != skill.ID ||
+		p1.Items[1].ID != ids[2] || p1.Items[1].Kind != "app" {
+		t.Fatalf("page 1 %+v", p1)
+	}
+	admin.do("GET", "/api/runs?before="+itoa(p1.Items[1].ID), nil, &p2)
+	if len(p2.Items) != 2 || p2.More || p2.Items[0].ID != ids[1] || p2.Items[0].Kind != "skill" || p2.Items[1].ID != ids[0] || p2.Items[1].Kind != "app" {
+		t.Fatalf("page 2 (cursor crosses kinds) %+v", p2)
+	}
+	// The Home shows apps only, and still fills its page from apps.
+	var home homeJSON
+	admin.do("GET", "/api/home", nil, &home)
+	for _, r := range home.Runs {
+		if r.Kind != "app" {
+			t.Fatalf("home shows %+v", r)
+		}
+	}
+	if len(home.Runs) != 2 {
+		t.Fatalf("home runs %+v", home.Runs)
+	}
+}
+
+func TestSkillRunOfAnotherPersonViaSkillIds(t *testing.T) {
+	admin, ana, bia, _ := skillTeam(t)
+	h := admin.h
+	pairComputer(t, bia, "PC-Bia")
+	skill := createSkill(t, ana, skillBody(reportSkillMD)) // Ana (2) owns it
+	exec(t, "UPDATE skills SET restricted = false WHERE id = $1", skill.ID)
+	run := seedSkillRun(t, h, skill.ID, 3, computerID(t, "PC-Bia"), `C:\T`)
+	var page runListJSON
+	ana.do("GET", "/api/runs?scope=mine", nil, &page)
+	if len(page.Items) != 0 {
+		t.Fatalf("mine %+v", page)
+	}
+	ana.do("GET", "/api/runs?scope=all", nil, &page)
+	if len(page.Items) != 1 || page.Items[0].ID != run || page.Items[0].PersonName != "Bia" || page.Items[0].Kind != "skill" {
+		t.Fatalf("all as owner %+v", page)
+	}
+	// Query level: only SkillIds reaches another person's run.
+	rows, err := h.q.ListRuns(context.Background(), sqlc.ListRunsParams{PersonID: 2, AppIds: []int64{}, WithSkills: true, SkillIds: []int64{}, Lim: 10})
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("without skill ids %+v %v", rows, err)
+	}
+	rows, err = h.q.ListRuns(context.Background(), sqlc.ListRunsParams{PersonID: 2, AppIds: []int64{}, WithSkills: true, SkillIds: []int64{skill.ID}, Lim: 10})
+	if err != nil || len(rows) != 1 || rows[0].ID != run {
+		t.Fatalf("with skill ids %+v %v", rows, err)
+	}
+	// Bia is a plain member of nothing special: scope=all shows only her own.
+	bia.do("GET", "/api/runs?scope=all", nil, &page)
+	if len(page.Items) != 1 || page.Items[0].ID != run {
+		t.Fatalf("bia %+v", page)
 	}
 }

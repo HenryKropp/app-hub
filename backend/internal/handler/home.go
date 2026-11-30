@@ -287,23 +287,20 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "home attention", err)
 		return
 	}
-	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: []int64{}, SkillIds: []int64{}, Lim: homeRunsFetch})
+	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: []int64{}, WithSkills: false, SkillIds: []int64{}, Lim: homeRunsFetch})
 	if err != nil {
 		internalError(w, "home runs", err)
 		return
 	}
 	runs := []runListItemJSON{}
 	for _, x := range rows {
-		if x.Kind != "app" {
-			continue
-		}
 		if _, ok := c.apps[x.AppID]; !ok {
 			continue
 		}
 		if len(runs) == homeRunsMax {
 			break
 		}
-		runs = append(runs, runListItemJSON{ID: x.ID, AppID: x.AppID, AppName: x.AppName, Status: x.Status, Origin: x.Origin,
+		runs = append(runs, runListItemJSON{ID: x.ID, AppID: x.AppID, AppName: x.AppName, Kind: x.Kind, Status: x.Status, Origin: x.Origin,
 			OutputFolder: x.OutputFolder, PersonID: x.PersonID, PersonName: x.PersonName, CreatedAt: x.CreatedAt.Time,
 			StartedAt: tsPtr(x.StartedAt), FinishedAt: tsPtr(x.FinishedAt), FileCount: x.FileCount})
 	}

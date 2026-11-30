@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
@@ -37,7 +38,7 @@ func TestSkillRunSharesRunIDs(t *testing.T) {
 	if appRun.ID == skillRun.ID {
 		t.Fatalf("ids equal: %d", appRun.ID)
 	}
-	rows, err := h.q.ListRuns(ctx, sqlc.ListRunsParams{PersonID: me, AppIds: []int64{}, SkillIds: []int64{}, Lim: 10})
+	rows, err := h.q.ListRuns(ctx, sqlc.ListRunsParams{PersonID: me, AppIds: []int64{}, WithSkills: true, SkillIds: []int64{}, Lim: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,5 +308,202 @@ func TestSkillRunInterrupted(t *testing.T) {
 	g, _ := h.q.GetSkillRun(context.Background(), run)
 	if g.Status != "interrupted" {
 		t.Fatalf("status %q", g.Status)
+	}
+}
+
+// seedSkillRun inserts a finished skill run for person on computer 'PC'.
+func seedSkillRun(t *testing.T, h *Handler, skillID, person, pc int64, folder string) int64 {
+	t.Helper()
+	run, err := h.q.CreateSkillRun(context.Background(), sqlc.CreateSkillRunParams{SkillID: skillID, Version: 1, PersonID: person, ComputerID: pc, Folder: folder, Mode: "window"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.q.FinishSkillRun(context.Background(), sqlc.FinishSkillRunParams{ID: run.ID, Status: "done", FinalText: "pronto"}); err != nil {
+		t.Fatal(err)
+	}
+	return run.ID
+}
+
+func TestSkillRunVisibility(t *testing.T) {
+	admin, ana, bia, _ := skillTeam(t)
+	h := admin.h
+	createPersonAs(t, admin, "Duda", "duda@exemplo.com", "criador")
+	createPersonAs(t, admin, "Edu", "edu@exemplo.com", "criador")
+	duda, edu := admin.fresh(), admin.fresh()
+	loginAs(t, duda, "duda@exemplo.com")
+	loginAs(t, edu, "edu@exemplo.com")
+	// Duda (4) is in the area and runs; Edu (5) is its leader; Bia (3) is a plain member.
+	exec(t, "INSERT INTO area_members (area_id, person_id) VALUES (1, 4), (1, 3)")
+	exec(t, "INSERT INTO area_leaders (area_id, person_id) VALUES (1, 5)")
+	pairComputer(t, duda, "PC-Duda")
+	skill := createSkill(t, ana, skillBody(reportSkillMD)) // Ana (2) owns it
+	exec(t, "UPDATE skills SET restricted = false WHERE id = $1", skill.ID)
+	run := seedSkillRun(t, h, skill.ID, 4, computerID(t, "PC-Duda"), `C:\T`)
+	path := "/api/skill-runs/" + itoa(run)
+
+	var got skillRunJSON
+	for name, c := range map[string]*client{"runner": duda, "owner": ana, "leader": edu, "admin": admin} {
+		got = skillRunJSON{}
+		if code := c.do("GET", path, nil, &got); code != http.StatusOK || got.ID != run || got.PersonName != "Duda" || got.SkillName != skill.Name || got.FinalText != "pronto" || got.ComputerName != "PC-Duda" {
+			t.Fatalf("%s: %d %+v", name, code, got)
+		}
+	}
+	// Backup sees it too.
+	exec(t, "UPDATE skills SET backup_id = 3 WHERE id = $1", skill.ID)
+	if code := bia.do("GET", path, nil, nil); code != http.StatusOK {
+		t.Fatalf("backup %d", code)
+	}
+	exec(t, "UPDATE skills SET backup_id = NULL WHERE id = $1", skill.ID)
+	if code := bia.do("GET", path, nil, nil); code != http.StatusNotFound {
+		t.Fatalf("plain member %d", code)
+	}
+	// The skill's own list: the plain member sees only her own.
+	var page runListJSON
+	bia.do("GET", skillPath(skill.ID, "/runs"), nil, &page)
+	if len(page.Items) != 0 {
+		t.Fatalf("member list %+v", page)
+	}
+	ana.do("GET", skillPath(skill.ID, "/runs"), nil, &page)
+	if len(page.Items) != 1 || page.Items[0].Kind != "skill" || page.Items[0].AppID != skill.ID || page.Items[0].PersonName != "Duda" {
+		t.Fatalf("owner list %+v", page)
+	}
+	if code := admin.do("GET", "/api/skill-runs/999999", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("missing %d", code)
+	}
+	if code := admin.do("GET", "/api/skill-runs/x", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("bad id %d", code)
+	}
+}
+
+func TestSkillRunDownloadAndHidden(t *testing.T) {
+	admin, ana, bia, _ := skillTeam(t)
+	h := admin.h
+	pairComputer(t, ana, "PC-Ana")
+	skill := createSkill(t, ana, skillBody(reportSkillMD))
+	run := seedSkillRun(t, h, skill.ID, 2, computerID(t, "PC-Ana"), `C:\T`)
+	ctx := context.Background()
+	id, err := h.q.AddSkillRunFile(ctx, sqlc.AddSkillRunFileParams{SkillRunID: run, RelPath: `saida/relatório "x".html`, Size: 5, Change: "new", Content: []byte("<b>x</b>")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/skill-runs/" + itoa(run) + "/files/" + itoa(id)
+	auditBefore := auditCount(t, "skill_run_download")
+	resp, err := ana.c.Get(ana.srv.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := new(bytes.Buffer)
+	body.ReadFrom(resp.Body)
+	resp.Body.Close()
+	cd := resp.Header.Get("Content-Disposition")
+	if resp.StatusCode != 200 || body.String() != "<b>x</b>" || resp.Header.Get("Content-Type") != "application/octet-stream" ||
+		resp.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(cd, "attachment;") ||
+		!strings.Contains(cd, "filename*=UTF-8''relat%C3%B3rio%20%22x%22.html") || strings.Contains(cd, "ó") {
+		t.Fatalf("download %d %q %v", resp.StatusCode, body.String(), resp.Header)
+	}
+	if got := auditCount(t, "skill_run_download"); got != auditBefore+1 {
+		t.Fatalf("audit %d, before %d", got, auditBefore)
+	}
+	// Hidden from a person with no access, file or not.
+	if code := bia.do("GET", path, nil, nil); code != http.StatusNotFound {
+		t.Fatalf("hidden download %d", code)
+	}
+}
+
+func TestKeptOnPCDownload(t *testing.T) {
+	admin, ana, _, _ := skillTeam(t)
+	h := admin.h
+	pairComputer(t, ana, "PC-Ana")
+	skill := createSkill(t, ana, skillBody(reportSkillMD))
+	run := seedSkillRun(t, h, skill.ID, 2, computerID(t, "PC-Ana"), `C:\T`)
+	id, err := h.q.AddSkillRunFile(context.Background(), sqlc.AddSkillRunFileParams{SkillRunID: run, RelPath: "grande.bin", Size: 99 << 20, Change: "new", KeptOnPc: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]string
+	if code := ana.do("GET", "/api/skill-runs/"+itoa(run)+"/files/"+itoa(id), nil, &out); code != http.StatusNotFound || out["error"] != "Este arquivo ficou no computador de Ana." {
+		t.Fatalf("kept %d %v", code, out)
+	}
+}
+
+func TestSkillRunFilesExpire(t *testing.T) {
+	admin, ana, _, _ := skillTeam(t)
+	h := admin.h
+	pairComputer(t, ana, "PC-Ana")
+	skill := createSkill(t, ana, skillBody(reportSkillMD))
+	run := seedSkillRun(t, h, skill.ID, 2, computerID(t, "PC-Ana"), `C:\T`)
+	ctx := context.Background()
+	id, _ := h.q.AddSkillRunFile(ctx, sqlc.AddSkillRunFileParams{SkillRunID: run, RelPath: "a.txt", Size: 1, Change: "new", Content: []byte("x")})
+	path := "/api/skill-runs/" + itoa(run) + "/files/" + itoa(id)
+	h.clearOldSkillRunFiles(ctx, time.Now().Add(80*24*time.Hour))
+	if code := ana.do("GET", path, nil, nil); code != http.StatusOK {
+		t.Fatalf("at 80 days %d", code)
+	}
+	h.clearOldSkillRunFiles(ctx, time.Now().Add(91*24*time.Hour))
+	var out map[string]string
+	if code := ana.do("GET", path, nil, &out); code != http.StatusGone || out["error"] != "Este arquivo foi apagado depois de 90 dias." {
+		t.Fatalf("at 91 days %d %v", code, out)
+	}
+	var j skillRunJSON
+	ana.do("GET", "/api/skill-runs/"+itoa(run), nil, &j)
+	if j.FinalText != "pronto" || len(j.Files) != 1 || j.Files[0].DeletedAt == nil {
+		t.Fatalf("run after cleanup %+v", j)
+	}
+}
+
+func TestPurgeIncludesSkillRuns(t *testing.T) {
+	admin, ana, _, _ := skillTeam(t)
+	h := admin.h
+	pairComputer(t, ana, "PC-Ana")
+	skill := createSkill(t, ana, skillBody(reportSkillMD))
+	pc := computerID(t, "PC-Ana")
+	old := seedSkillRun(t, h, skill.ID, 2, pc, `C:\A`)
+	fresh := seedSkillRun(t, h, skill.ID, 2, pc, `C:\B`)
+	open, err := h.q.CreateSkillRun(context.Background(), sqlc.CreateSkillRunParams{SkillID: skill.ID, Version: 1, PersonID: 2, ComputerID: pc, Folder: `C:\C`, Mode: "window"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, "UPDATE skill_runs SET finished_at = now() - interval '400 days' WHERE id = $1", old)
+	exec(t, "UPDATE skill_runs SET created_at = now() - interval '400 days' WHERE id = $1", open.ID)
+	var out map[string]int64
+	if code := admin.do("POST", "/api/security/purge", map[string]bool{"confirm": true}, &out); code != http.StatusOK || out["deleted_skill_runs"] != 1 {
+		t.Fatalf("purge %d %v", code, out)
+	}
+	for id, want := range map[int64]int{old: 0, fresh: 1, open.ID: 1} {
+		var n int
+		testPool.QueryRow(context.Background(), "SELECT count(*) FROM skill_runs WHERE id = $1", id).Scan(&n)
+		if n != want {
+			t.Fatalf("run %d count %d want %d", id, n, want)
+		}
+	}
+}
+
+func TestSkillRunLateResultIgnored(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	run, job, token := takenClaudeJob(t, c)
+	ctx := context.Background()
+	z := evidenceZipOf(t, map[string]string{"a.txt": "x"})
+	if code := postSkillFiles(t, c, token, job, z); code != http.StatusNoContent {
+		t.Fatalf("files %d", code)
+	}
+	exec(t, "UPDATE skill_runs SET status = 'interrupted', finished_at = now(), error_message = 'parou' WHERE id = $1", run)
+	before := auditCount(t, "skill_run_finish")
+	c.agent("POST", "/api/agent/jobs/"+itoa(job)+"/result", token, agentproto.Result{Event: agentproto.EventFinished, FinalText: "tarde",
+		Files:    []agentproto.FileEntry{{Path: "a.txt", Size: 1, Change: "changed"}},
+		KeptOnPC: []agentproto.FileEntry{{Path: "b.bin", Size: 5, Change: "new"}}}, nil)
+	g, _ := h.q.GetSkillRun(ctx, run)
+	if g.Status != "interrupted" || g.FinalText != "" || g.ErrorMessage != "parou" {
+		t.Fatalf("run changed %+v", g)
+	}
+	files, _ := h.q.ListSkillRunFiles(ctx, run)
+	if len(files) != 1 || files[0].Change != "new" || files[0].KeptOnPc {
+		t.Fatalf("files %+v", files)
+	}
+	if auditCount(t, "skill_run_finish") != before {
+		t.Fatal("audited a late result")
+	}
+	if j, _ := h.q.GetJob(ctx, job); j.Status != "done" {
+		t.Fatalf("job %q", j.Status)
 	}
 }

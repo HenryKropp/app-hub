@@ -240,6 +240,7 @@ func (h *Handler) StartArchiveCleanup(ctx context.Context) {
 				return
 			case now := <-t.C:
 				h.purgeArchived(ctx, now)
+				h.clearOldSkillRunFiles(ctx, now)
 			}
 		}
 	}()

@@ -751,8 +751,9 @@ type activeRunJSON struct {
 
 type runListItemJSON struct {
 	ID           int64      `json:"id"`
-	AppID        int64      `json:"app_id"`
+	AppID        int64      `json:"app_id"` // the skill's id when Kind is "skill"
 	AppName      string     `json:"app_name"`
+	Kind         string     `json:"kind"` // "app" or "skill"
 	Status       string     `json:"status"`
 	Origin       string     `json:"origin"`
 	OutputFolder string     `json:"output_folder"`
@@ -830,7 +831,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 	// scope=all adds the others' runs of the apps the person sees and may see
 	// everyone's runs of (see_all_runs reaches only visible apps). With none
 	// in reach it is just the person's own runs, never an error.
-	appIDs := []int64{}
+	appIDs, skillIDs := []int64{}, []int64{}
 	if r.URL.Query().Get("scope") == "all" {
 		acc, err := h.loadAccess(r.Context(), me)
 		if err != nil {
@@ -848,6 +849,17 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 				appIDs = append(appIDs, l.ID)
 			}
 		}
+		skills, err := h.q.ListSkills(r.Context())
+		if err != nil {
+			internalError(w, "list skills", err)
+			return
+		}
+		for _, sk := range skills {
+			s := sqlc.Skill{ID: sk.ID, AreaID: sk.AreaID, OwnerID: sk.OwnerID, BackupID: sk.BackupID, Restricted: sk.Restricted}
+			if c := acc.ForSkill(skillRef(s)); c.View && canSeeSkillRuns(me, s, c) {
+				skillIDs = append(skillIDs, sk.ID)
+			}
+		}
 	}
 	var before int64
 	if s := r.URL.Query().Get("before"); s != "" {
@@ -861,7 +873,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "expire runs", err)
 		return
 	}
-	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: appIDs, SkillIds: []int64{}, Before: before, Lim: int32(h.runsPage + 1)})
+	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: appIDs, WithSkills: true, SkillIds: skillIDs, Before: before, Lim: int32(h.runsPage + 1)})
 	if err != nil {
 		internalError(w, "list runs", err)
 		return
@@ -872,10 +884,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 			out.More = true
 			break
 		}
-		if x.Kind != "app" { // skill runs reach the history in a later task
-			continue
-		}
-		out.Items = append(out.Items, runListItemJSON{ID: x.ID, AppID: x.AppID, AppName: x.AppName, Status: x.Status, Origin: x.Origin,
+		out.Items = append(out.Items, runListItemJSON{ID: x.ID, AppID: x.AppID, AppName: x.AppName, Kind: x.Kind, Status: x.Status, Origin: x.Origin,
 			OutputFolder: x.OutputFolder, PersonID: x.PersonID, PersonName: x.PersonName, CreatedAt: x.CreatedAt.Time,
 			StartedAt: tsPtr(x.StartedAt), FinishedAt: tsPtr(x.FinishedAt), FileCount: x.FileCount})
 	}

@@ -40,6 +40,7 @@ SELECT r.id, r.status, r.version, r.folder, r.created_at, r.started_at, r.finish
 FROM skill_runs r
 JOIN people p ON p.id = r.person_id
 WHERE r.skill_id = sqlc.arg(skill_id)
+  AND (sqlc.arg(see_all)::boolean OR r.person_id = sqlc.arg(person_id))
   AND (sqlc.arg(before)::bigint = 0 OR r.id < sqlc.arg(before)::bigint)
 ORDER BY r.id DESC
 LIMIT sqlc.arg(lim);

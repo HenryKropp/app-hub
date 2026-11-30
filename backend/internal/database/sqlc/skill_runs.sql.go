@@ -386,15 +386,18 @@ SELECT r.id, r.status, r.version, r.folder, r.created_at, r.started_at, r.finish
 FROM skill_runs r
 JOIN people p ON p.id = r.person_id
 WHERE r.skill_id = $1
-  AND ($2::bigint = 0 OR r.id < $2::bigint)
+  AND ($2::boolean OR r.person_id = $3)
+  AND ($4::bigint = 0 OR r.id < $4::bigint)
 ORDER BY r.id DESC
-LIMIT $3
+LIMIT $5
 `
 
 type ListSkillRunsParams struct {
-	SkillID int64 `json:"skill_id"`
-	Before  int64 `json:"before"`
-	Lim     int32 `json:"lim"`
+	SkillID  int64 `json:"skill_id"`
+	SeeAll   bool  `json:"see_all"`
+	PersonID int64 `json:"person_id"`
+	Before   int64 `json:"before"`
+	Lim      int32 `json:"lim"`
 }
 
 type ListSkillRunsRow struct {
@@ -411,7 +414,13 @@ type ListSkillRunsRow struct {
 }
 
 func (q *Queries) ListSkillRuns(ctx context.Context, arg ListSkillRunsParams) ([]ListSkillRunsRow, error) {
-	rows, err := q.db.Query(ctx, listSkillRuns, arg.SkillID, arg.Before, arg.Lim)
+	rows, err := q.db.Query(ctx, listSkillRuns,
+		arg.SkillID,
+		arg.SeeAll,
+		arg.PersonID,
+		arg.Before,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}

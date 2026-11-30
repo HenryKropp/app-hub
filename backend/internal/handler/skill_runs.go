@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/HenryKropp/app-hub/backend/internal/access"
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 	"github.com/HenryKropp/app-hub/backend/internal/manifest"
@@ -35,11 +37,215 @@ type skillRunJSON struct {
 	Mode      string    `json:"mode"`
 	Extra     string    `json:"extra"`
 	CreatedAt time.Time `json:"created_at"`
+
+	SkillName      string             `json:"skill_name"`
+	PersonName     string             `json:"person_name"`
+	ComputerName   string             `json:"computer_name"`
+	Request        string             `json:"request"`
+	FinalText      string             `json:"final_text"`
+	TextUnreadable bool               `json:"text_unreadable"`
+	ErrorMessage   string             `json:"error_message"`
+	StartedAt      *time.Time         `json:"started_at"`
+	FinishedAt     *time.Time         `json:"finished_at"`
+	Files          []skillRunFileJSON `json:"files"`
+}
+
+type skillRunFileJSON struct {
+	ID        int64      `json:"id"`
+	Path      string     `json:"path"`
+	Size      int64      `json:"size"`
+	Change    string     `json:"change"`
+	KeptOnPC  bool       `json:"kept_on_pc"`
+	DeletedAt *time.Time `json:"deleted_at"`
 }
 
 func toSkillRunJSON(r sqlc.SkillRun) skillRunJSON {
 	return skillRunJSON{ID: r.ID, SkillID: r.SkillID, Version: r.Version, Status: r.Status, Folder: r.Folder, Mode: r.Mode,
-		Extra: r.Extra, CreatedAt: r.CreatedAt.Time}
+		Extra: r.Extra, CreatedAt: r.CreatedAt.Time, Files: []skillRunFileJSON{}}
+}
+
+// skillRunFileKeep is how long the Ziv keeps the files of a skill run.
+const skillRunFileKeep = 90 * 24 * time.Hour
+
+// canSeeSkillRuns: besides their own runs, the skill's owner, its backup and
+// whoever chooses its audience (area leader, manage_areas) see everyone's.
+func canSeeSkillRuns(me sqlc.Person, s sqlc.Skill, can access.Can) bool {
+	return s.OwnerID == me.ID || (s.BackupID.Valid && s.BackupID.Int64 == me.ID) || can.Audience
+}
+
+// skillRunFor loads the run in the path: visible to its person and to whoever
+// canSeeSkillRuns; any other case answers the same 404.
+func (h *Handler) skillRunFor(w http.ResponseWriter, r *http.Request) (sqlc.GetSkillRunRow, sqlc.Person, bool) {
+	me, ok := h.currentPerson(w, r)
+	if !ok {
+		return sqlc.GetSkillRunRow{}, me, false
+	}
+	ctx := r.Context()
+	if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil {
+		if err := h.expireStaleRuns(ctx); err != nil {
+			internalError(w, "expire runs", err)
+			return sqlc.GetSkillRunRow{}, me, false
+		}
+		row, err := h.q.GetSkillRun(ctx, id)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			internalError(w, "get skill run", err)
+			return row, me, false
+		case row.PersonID == me.ID:
+			return row, me, true
+		default:
+			s, serr := h.q.GetSkill(ctx, row.SkillID)
+			acc, aerr := h.loadAccess(ctx, me)
+			if serr != nil || aerr != nil {
+				internalError(w, "skill run access", errors.Join(serr, aerr))
+				return row, me, false
+			}
+			if can := acc.ForSkill(skillRef(s)); can.View && canSeeSkillRuns(me, s, can) {
+				return row, me, true
+			}
+		}
+	}
+	writeError(w, http.StatusNotFound, "Execução não encontrada.")
+	return sqlc.GetSkillRunRow{}, me, false
+}
+
+// getSkillRun is GET /api/skill-runs/{id}.
+func (h *Handler) getSkillRun(w http.ResponseWriter, r *http.Request) {
+	row, _, ok := h.skillRunFor(w, r)
+	if !ok {
+		return
+	}
+	files, err := h.q.ListSkillRunFiles(r.Context(), row.ID)
+	if err != nil {
+		internalError(w, "list skill run files", err)
+		return
+	}
+	j := skillRunJSON{ID: row.ID, SkillID: row.SkillID, Version: row.Version, Status: row.Status, Folder: row.Folder, Mode: row.Mode,
+		Extra: row.Extra, CreatedAt: row.CreatedAt.Time, SkillName: row.SkillName, PersonName: row.PersonName, ComputerName: row.ComputerName,
+		Request: row.Request, FinalText: row.FinalText, TextUnreadable: row.TextUnreadable, ErrorMessage: row.ErrorMessage,
+		StartedAt: tsPtr(row.StartedAt), FinishedAt: tsPtr(row.FinishedAt), Files: make([]skillRunFileJSON, 0, len(files))}
+	for _, f := range files {
+		j.Files = append(j.Files, skillRunFileJSON{ID: f.ID, Path: f.RelPath, Size: f.Size, Change: f.Change, KeptOnPC: f.KeptOnPc, DeletedAt: tsPtr(f.DeletedAt)})
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+// downloadSkillRunFile is GET /api/skill-runs/{id}/files/{fileId}. The bytes
+// came from a computer, so they are only ever offered as a download.
+func (h *Handler) downloadSkillRunFile(w http.ResponseWriter, r *http.Request) {
+	row, me, ok := h.skillRunFor(w, r)
+	if !ok {
+		return
+	}
+	fileID, err := strconv.ParseInt(r.PathValue("fileId"), 10, 64)
+	if err != nil {
+		downloadError(w, r, http.StatusNotFound, "Arquivo não encontrado.")
+		return
+	}
+	ctx := r.Context()
+	f, err := h.q.GetSkillRunFileContent(ctx, sqlc.GetSkillRunFileContentParams{ID: fileID, SkillRunID: row.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		downloadError(w, r, http.StatusNotFound, "Arquivo não encontrado.")
+		return
+	}
+	if err != nil {
+		internalError(w, "get skill run file", err)
+		return
+	}
+	files, err := h.q.ListSkillRunFiles(ctx, row.ID)
+	if err != nil {
+		internalError(w, "list skill run files", err)
+		return
+	}
+	for _, x := range files {
+		if x.ID == f.ID && x.KeptOnPc {
+			downloadError(w, r, http.StatusNotFound, "Este arquivo ficou no computador de "+row.PersonName+".")
+			return
+		}
+	}
+	if f.DeletedAt.Valid || f.Content == nil {
+		downloadError(w, r, http.StatusGone, "Este arquivo foi apagado depois de 90 dias.")
+		return
+	}
+	h.keyAudit(ctx, me.ID, "skill_run_download", "GET /api/skill-runs/{id}/files/{fileId}")
+	name := f.RelPath[strings.LastIndex(f.RelPath, "/")+1:]
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", attachmentHeader(name))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(f.Content)))
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(f.Content)
+}
+
+// attachmentHeader is a Content-Disposition that always downloads: a plain
+// ASCII fallback name plus the exact name percent-encoded (RFC 8187).
+func attachmentHeader(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+			return '_'
+		}
+		return r
+	}, name)
+	if name == "" {
+		name = "arquivo"
+	}
+	fallback := strings.Map(func(r rune) rune {
+		if r > 0x7e || r == '"' || r == '%' {
+			return '_'
+		}
+		return r
+	}, name)
+	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + strings.ReplaceAll(url.QueryEscape(name), "+", "%20")
+}
+
+// listSkillRuns is GET /api/skills/{id}/runs: everyone's runs of the skill for
+// whoever canSeeSkillRuns, otherwise only the person's own.
+func (h *Handler) listSkillRuns(w http.ResponseWriter, r *http.Request) {
+	s, me, _, can, ok := h.skillFor(w, r)
+	if !ok {
+		return
+	}
+	var before int64
+	if q := r.URL.Query().Get("before"); q != "" {
+		var err error
+		if before, err = strconv.ParseInt(q, 10, 64); err != nil {
+			writeError(w, http.StatusBadRequest, "Não entendi de onde carregar mais.")
+			return
+		}
+	}
+	if err := h.expireStaleRuns(r.Context()); err != nil {
+		internalError(w, "expire runs", err)
+		return
+	}
+	rows, err := h.q.ListSkillRuns(r.Context(), sqlc.ListSkillRunsParams{SkillID: s.ID, SeeAll: canSeeSkillRuns(me, s, can), PersonID: me.ID, Before: before, Lim: int32(h.runsPage + 1)})
+	if err != nil {
+		internalError(w, "list skill runs", err)
+		return
+	}
+	out := runListJSON{Items: []runListItemJSON{}}
+	for i, x := range rows {
+		if i == h.runsPage {
+			out.More = true
+			break
+		}
+		out.Items = append(out.Items, runListItemJSON{ID: x.ID, AppID: s.ID, AppName: s.Name, Kind: "skill", Status: x.Status, Origin: "manual",
+			OutputFolder: x.Folder, PersonID: x.PersonID, PersonName: x.PersonName, CreatedAt: x.CreatedAt.Time,
+			StartedAt: tsPtr(x.StartedAt), FinishedAt: tsPtr(x.FinishedAt), FileCount: x.FileCount})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// clearOldSkillRunFiles drops the content of files kept longer than 90 days.
+func (h *Handler) clearOldSkillRunFiles(ctx context.Context, now time.Time) {
+	n, err := h.q.ClearOldSkillRunFiles(ctx, pgtype.Timestamptz{Time: now.Add(-skillRunFileKeep), Valid: true})
+	if err != nil {
+		slog.Error("skill run files cleanup", "err", err)
+		return
+	}
+	if n > 0 {
+		slog.Info("skill run files cleanup", "files", n)
+	}
 }
 
 // getSkillRunFolder answers the folder the person used last for this skill.
@@ -275,8 +481,14 @@ func (h *Handler) onSkillRunResult(ctx context.Context, j sqlc.AgentJob, res age
 		jobStatus, fin.Status, fin.ErrorMessage = "failed", "error", res.Error
 		fin.Request, fin.FinalText = "", ""
 	}
+	wasOpen := run.Status == "waiting" || run.Status == "running"
 	if err := h.q.FinishSkillRun(ctx, fin); err != nil {
 		return err
+	}
+	if !wasOpen {
+		// A late result after the run was interrupted or expired: the run keeps
+		// what it says; nothing more is recorded.
+		return h.finishJob(ctx, j.ID, jobStatus, res)
 	}
 	if res.Event != agentproto.EventFailed {
 		for _, f := range res.Files {

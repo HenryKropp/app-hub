@@ -68,7 +68,8 @@ WHERE id = $1 AND person_id = $2 AND dismissed_at IS NULL;
 
 -- name: ListRuns :many
 -- App runs and skill runs in one history, newest first (they share runs_id_seq).
--- Skill rows carry the skill id in app_id and the skill name in app_name.
+-- Skill rows carry the skill id in app_id and the skill name in app_name;
+-- with_skills=false leaves them out (the Home shows apps only).
 SELECT u.id, u.app_id, u.app_name, u.status, u.output_folder, u.created_at, u.started_at, u.finished_at,
        u.person_id, u.person_name, u.origin, u.file_count, u.kind
 FROM (
@@ -89,7 +90,8 @@ FROM (
     FROM skill_runs sr
     JOIN skills s ON s.id = sr.skill_id
     JOIN people sp ON sp.id = sr.person_id
-    WHERE (sr.person_id = sqlc.arg(person_id) OR sr.skill_id = ANY(sqlc.arg(skill_ids)::bigint[]))
+    WHERE sqlc.arg(with_skills)::boolean
+      AND (sr.person_id = sqlc.arg(person_id) OR sr.skill_id = ANY(sqlc.arg(skill_ids)::bigint[]))
       AND (sqlc.arg(before)::bigint = 0 OR sr.id < sqlc.arg(before)::bigint)
 ) u
 ORDER BY u.id DESC
