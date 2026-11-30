@@ -19,7 +19,7 @@ import (
 )
 
 // mcpInstructions is what Claude always reads about the Ziv (MCP A).
-const mcpInstructions = `O Ziv é o lugar da empresa onde ficam os apps e os artifacts do time. Estas ferramentas agem como a pessoa que conectou o Claude: veem e fazem só o que ela pode no Ziv.
+const mcpInstructions = `O Ziv é o lugar da empresa onde ficam os apps, os artifacts e as skills do time. Estas ferramentas agem como a pessoa que conectou o Claude: veem e fazem só o que ela pode no Ziv.
 
 O Ziv já dá pronto:
 - app: a pessoa aperta Rodar, preenche a tela de entradas e recebe os arquivos na pasta de saída;
@@ -34,7 +34,8 @@ Regras:
 3. Antes de mexer num app, chame problemas com o app_id e conte à pessoa o que achar. Depois de publicar ou rodar, confira o resultado sozinho.
 4. Se algo falhou, leia o log antes de mandar outra versão.
 5. Fale com a pessoa nas palavras do Ziv (app, app com tela, artifact, execução, cofre, agenda, ficha), sem termos técnicos, e termine com o link. Quando a resposta de uma ferramenta trouxer mensagem_para_pessoa, use essa frase.
-6. Se a situacao for "esperando_aprovacao", diga à pessoa quem precisa aprovar, com as palavras de mensagem; não reenvie para tentar passar na frente.`
+6. Se a situacao for "esperando_aprovacao", diga à pessoa quem precisa aprovar, com as palavras de mensagem; não reenvie para tentar passar na frente.
+7. Antes de uma tarefa que pareça um processo repetido da empresa, veja em skills se já existe uma e use com usar_skill. Quando a pessoa pedir para guardar uma skill no Ziv, use guardar_skill.`
 
 // mcpPersonFrom is the person a tool call acts for (0 outside MCP).
 func mcpPersonFrom(ctx context.Context) int64 {
@@ -144,6 +145,13 @@ var mcpRoutes = []string{
 	"GET /api/me/schedules",
 	// ver_versao (ADR 046): read only, who still has to approve the app
 	"GET /api/apps/{id}/governance",
+	// skills (ADR 052): list, read, record a use, store
+	"GET /api/skills",
+	"GET /api/skills/{id}",
+	"GET /api/skills/{id}/files",
+	"POST /api/skills/{id}/uses",
+	"POST /api/skills",
+	"POST /api/skills/{id}/versions",
 }
 
 var errMCPRoute = errors.New("mcp: rota não liberada para o Claude")

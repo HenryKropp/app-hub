@@ -148,10 +148,39 @@ func (h *Handler) registerMCPTools(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "buscar",
-		Description: "Procura apps e artifacts no Ziv por palavra, área ou etiqueta (sem diferença de acentos ou maiúsculas). " +
+		Description: "Procura apps, artifacts e skills no Ziv por palavra, área ou etiqueta (sem diferença de acentos ou maiúsculas). " +
 			"Sem texto, lista o que a pessoa vê. Devolve até 20 itens com nome, resumo, área e link.",
 		Annotations: readOnly,
 	}, h.toolBuscar)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "skills",
+		Description: "Lista as skills da empresa guardadas no Ziv que a pessoa pode usar (instruções prontas para tarefas do jeito da empresa), " +
+			"com busca por palavra. Antes de uma tarefa que pareça um processo repetido da empresa, veja aqui se já existe uma.",
+		Annotations: readOnly,
+	}, h.toolSkills)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "usar_skill",
+		Description: "Traz as instruções (SKILL.md) de uma skill do Ziv, pelo id ou pelo nome, e a lista dos arquivos de apoio. " +
+			"Siga as instruções como se a skill estivesse instalada. O Ziv anota que a pessoa usou a skill.",
+		Annotations: readOnly,
+	}, h.toolUsarSkill)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "arquivo_skill",
+		Description: "Traz um arquivo de apoio de uma skill do Ziv (modelo, texto de referência, script), pelo caminho que usar_skill listou.",
+		Annotations: readOnly,
+	}, h.toolArquivoSkill)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "guardar_skill",
+		Description: "Guarda no Ziv uma skill (pasta com SKILL.md, que começa com name: e description:, e arquivos de texto de apoio), " +
+			"ou manda versão nova de uma que já existe (skill_id). Até 200 KB, mande os arquivos em arquivos; maior que isso, use preparar_envio e mande envio. " +
+			"Use quando a pessoa pedir para guardar uma skill ou um processo dela no Ziv. A skill aparece na hora para a área; para a empresa toda, o líder da área abre. " +
+			"Se o Ziv avisar que há possíveis senhas ou chaves, pergunte à pessoa antes de mandar de novo com confirmar_segredos true.",
+		Annotations: changes,
+	}, h.toolGuardarSkill)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "ver_app",
@@ -309,7 +338,7 @@ func (h *Handler) registerMCPTools(s *mcp.Server) {
 
 type buscarIn struct {
 	Texto string `json:"texto,omitempty" jsonschema:"palavras para procurar no nome, resumo, área ou etiquetas"`
-	Tipo  string `json:"tipo,omitempty" jsonschema:"app ou artifact; vazio procura nos dois"`
+	Tipo  string `json:"tipo,omitempty" jsonschema:"app, artifact ou skill; vazio procura em todos"`
 }
 
 type buscarItem struct {
@@ -323,8 +352,8 @@ type buscarItem struct {
 
 func (h *Handler) toolBuscar(ctx context.Context, _ *mcp.CallToolRequest, in buscarIn) (*mcp.CallToolResult, any, error) {
 	tipo := strings.ToLower(strings.TrimSpace(in.Tipo))
-	if tipo != "" && tipo != "app" && tipo != "artifact" {
-		return toolFail(`O tipo deve ser "app" ou "artifact" (ou vazio, para os dois).`)
+	if tipo != "" && tipo != "app" && tipo != "artifact" && tipo != "skill" {
+		return toolFail(`O tipo deve ser "app", "artifact" ou "skill" (ou vazio, para todos).`)
 	}
 	words := strings.Fields(foldText(in.Texto))
 	matches := func(fields ...string) bool {
@@ -337,7 +366,7 @@ func (h *Handler) toolBuscar(ctx context.Context, _ *mcp.CallToolRequest, in bus
 		return true
 	}
 	found := []buscarItem{}
-	if tipo != "artifact" {
+	if tipo == "" || tipo == "app" {
 		var apps []struct {
 			ID      int64  `json:"id"`
 			Name    string `json:"name"`
@@ -353,7 +382,7 @@ func (h *Handler) toolBuscar(ctx context.Context, _ *mcp.CallToolRequest, in bus
 			}
 		}
 	}
-	if tipo != "app" {
+	if tipo == "" || tipo == "artifact" {
 		var arts []struct {
 			ID      int64    `json:"id"`
 			Name    string   `json:"name"`
@@ -367,6 +396,17 @@ func (h *Handler) toolBuscar(ctx context.Context, _ *mcp.CallToolRequest, in bus
 		for _, a := range arts {
 			if matches(a.Name, a.Summary, a.Area, strings.Join(a.Tags, " ")) {
 				found = append(found, buscarItem{Tipo: "artifact", ID: a.ID, Nome: a.Name, Resumo: a.Summary, Area: a.Area, Link: h.mcpLink("/artifacts/%d", a.ID)})
+			}
+		}
+	}
+	if tipo == "" || tipo == "skill" {
+		skills, msg := h.visibleSkills(ctx)
+		if msg != "" {
+			return toolFail(msg)
+		}
+		for _, sk := range skills {
+			if matches(sk.Name, sk.Description, sk.Area, strings.Join(sk.Tags, " ")) {
+				found = append(found, buscarItem{Tipo: "skill", ID: sk.ID, Nome: sk.Name, Resumo: sk.Description, Area: sk.Area, Link: h.mcpLink("/skills/%d", sk.ID)})
 			}
 		}
 	}
