@@ -1,0 +1,10 @@
+{"type":"mode","mode":"default"}
+{"type":"user","isSidechain":false,"message":{"role":"user","content":"Resuma o relatório de vendas"}}
+{"type":"user","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: injetado"}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>lembrete injetado</system-reminder>"},{"type":"text","text":"Use a planilha de outubro"}]}}
+{"type":"api-request-blob","message":{"role":"user","content":[{"type":"text","text":"blob que deve ser ignorado"}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"pensando em segredo"},{"type":"text","text":"Vou abrir a planilha."},{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}
+{"type":"user","toolUseResult":{"ok":true},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"dados da planilha"}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Resumo final: vendas subiram 10%."}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t3","name":"Bash","input":{}}]}}
