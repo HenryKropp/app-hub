@@ -91,7 +91,9 @@ Novo tipo no catálogo, no mesmo molde dos artifacts (`016_artifacts.sql`):
 
 ### Pacote
 
-- Uma pasta com `SKILL.md` na raiz; até 1 MB no total e 50 arquivos.
+- Uma pasta com `SKILL.md` na raiz. **Sem limite próprio de tamanho**
+  (Henry, 2026-11-30): vale só o teto técnico que o Ziv já usa para receber
+  o código de um app, para o servidor não cair com um envio gigante.
 - Só arquivos de texto (Markdown, txt, csv, json, yaml, py, js, ps1, sh etc.).
   Binários são recusados com motivo. **(chamada do cofundador:** simples de
   checar e de mostrar à TI; modelos em Excel ficam para depois.)
