@@ -318,7 +318,7 @@ func (h *Handler) runForPerson(w http.ResponseWriter, r *http.Request) (sqlc.Get
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err == nil {
-		if err := h.q.ExpireStaleRuns(r.Context()); err != nil {
+		if err := h.expireStaleRuns(r.Context()); err != nil {
 			internalError(w, "expire runs", err)
 			return sqlc.GetRunRow{}, me, false
 		}
@@ -365,7 +365,7 @@ func (h *Handler) listAppRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.q.ExpireStaleRuns(r.Context()); err != nil {
+	if err := h.expireStaleRuns(r.Context()); err != nil {
 		internalError(w, "expire runs", err)
 		return
 	}
@@ -775,7 +775,7 @@ func (h *Handler) activeRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.q.ExpireStaleRuns(r.Context()); err != nil {
+	if err := h.expireStaleRuns(r.Context()); err != nil {
 		internalError(w, "expire runs", err)
 		return
 	}
@@ -857,7 +857,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.q.ExpireStaleRuns(r.Context()); err != nil {
+	if err := h.expireStaleRuns(r.Context()); err != nil {
 		internalError(w, "expire runs", err)
 		return
 	}

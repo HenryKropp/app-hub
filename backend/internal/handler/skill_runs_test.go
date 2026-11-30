@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -156,5 +158,154 @@ func TestStartSkillRunHiddenSkill(t *testing.T) {
 	}
 	if code := bia.do("GET", skillPath(skill.ID, "/run-folder"), nil, nil); code != http.StatusNotFound {
 		t.Fatalf("get %d", code)
+	}
+}
+
+// takenClaudeJob starts a skill run, lets the Agente take its job and returns
+// the run id, the job id and the computer token.
+func takenClaudeJob(t *testing.T, c *client) (runID, jobID int64, token string) {
+	t.Helper()
+	token = pairComputer(t, c, "PC")
+	c.agent("POST", "/api/agent/hello", token, agentproto.Hello{Name: "PC", Version: agentproto.Version}, nil)
+	skill := createSkill(t, c, skillBody(reportSkillMD))
+	var out skillRunJSON
+	if code := c.do("POST", skillPath(skill.ID, "/runs"), map[string]any{"folder": `C:\Trabalho`}, &out); code != http.StatusCreated {
+		t.Fatalf("start %d", code)
+	}
+	var job agentproto.Job
+	c.agent("GET", "/api/agent/next", token, nil, &job)
+	if job.Kind != agentproto.KindClaude {
+		t.Fatalf("kind %q", job.Kind)
+	}
+	return out.ID, job.ID, token
+}
+
+func postSkillFiles(t *testing.T, c *client, token string, job int64, body []byte) int {
+	t.Helper()
+	req, _ := http.NewRequest("POST", c.srv.URL+"/api/agent/jobs/"+itoa(job)+"/skill-files", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/zip")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestSkillRunFinish(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	run, job, token := takenClaudeJob(t, c)
+	ctx := context.Background()
+	res := func(r agentproto.Result) {
+		t.Helper()
+		if code := c.agent("POST", "/api/agent/jobs/"+itoa(job)+"/result", token, r, nil); code != http.StatusNoContent {
+			t.Fatalf("result %d", code)
+		}
+	}
+	res(agentproto.Result{Event: agentproto.EventStarted})
+	if g, _ := h.q.GetSkillRun(ctx, run); g.Status != "running" {
+		t.Fatalf("status %q", g.Status)
+	}
+	z := evidenceZipOf(t, map[string]string{"saida/relatorio.csv": "a;b", "../x": "fora", "/abs": "x"})
+	if code := postSkillFiles(t, c, token, job, z); code != http.StatusNoContent {
+		t.Fatalf("files %d", code)
+	}
+	if code := postSkillFiles(t, c, token, job, z); code != http.StatusConflict {
+		t.Fatalf("second upload %d", code)
+	}
+	res(agentproto.Result{Event: agentproto.EventFinished, Request: "faça", FinalText: "pronto",
+		Files:    []agentproto.FileEntry{{Path: "saida/relatorio.csv", Size: 3, Change: "changed"}},
+		KeptOnPC: []agentproto.FileEntry{{Path: "grande.bin", Size: 99 << 20, Change: "new"}}})
+	g, err := h.q.GetSkillRun(ctx, run)
+	if err != nil || g.Status != "done" || g.FinalText != "pronto" || g.Request != "faça" || !g.FinishedAt.Valid {
+		t.Fatalf("run %+v %v", g, err)
+	}
+	files, _ := h.q.ListSkillRunFiles(ctx, run)
+	if len(files) != 2 {
+		t.Fatalf("files %+v", files)
+	}
+	for _, f := range files {
+		switch f.RelPath {
+		case "saida/relatorio.csv":
+			if f.KeptOnPc || f.Change != "changed" || f.Size != 3 {
+				t.Fatalf("stored %+v", f)
+			}
+		case "grande.bin":
+			if !f.KeptOnPc {
+				t.Fatalf("kept %+v", f)
+			}
+		default:
+			t.Fatalf("unexpected %+v", f)
+		}
+	}
+	if j, _ := h.q.GetJob(ctx, job); j.Status != "done" {
+		t.Fatalf("job %q", j.Status)
+	}
+	if code := postSkillFiles(t, c, token, job, z); code != http.StatusConflict {
+		t.Fatalf("after finish %d", code)
+	}
+}
+
+func TestSkillRunFailed(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	run, job, token := takenClaudeJob(t, c)
+	c.agent("POST", "/api/agent/jobs/"+itoa(job)+"/result", token, agentproto.Result{Event: agentproto.EventFailed, Error: "Claude não abriu"}, nil)
+	g, _ := h.q.GetSkillRun(context.Background(), run)
+	if g.Status != "error" || g.ErrorMessage != "Claude não abriu" {
+		t.Fatalf("run %+v", g)
+	}
+}
+
+func TestSkillFilesCeiling(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	run, job, token := takenClaudeJob(t, c)
+	big := strings.Repeat("a", agentproto.MaxSkillRunBytes+10)
+	if code := postSkillFiles(t, c, token, job, evidenceZipOf(t, map[string]string{"grande.txt": big})); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("bytes %d", code)
+	}
+	many := map[string]string{}
+	for i := 0; i <= agentproto.MaxSkillRunFiles; i++ {
+		many["f"+itoa(int64(i))+".txt"] = "x"
+	}
+	if code := postSkillFiles(t, c, token, job, evidenceZipOf(t, many)); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("count %d", code)
+	}
+	var dup bytes.Buffer
+	zw := zip.NewWriter(&dup)
+	for i := 0; i < 2; i++ {
+		w, _ := zw.Create("a.txt")
+		w.Write([]byte("x"))
+	}
+	zw.Close()
+	if code := postSkillFiles(t, c, token, job, dup.Bytes()); code != http.StatusBadRequest {
+		t.Fatalf("duplicate %d", code)
+	}
+	if files, _ := h.q.ListSkillRunFiles(context.Background(), run); len(files) != 0 {
+		t.Fatalf("stored %+v", files)
+	}
+}
+
+func TestSkillFilesWrongComputer(t *testing.T) {
+	c, _ := newPoolClient(t)
+	setupAdmin(t, c)
+	_, job, _ := takenClaudeJob(t, c)
+	other := pairComputer(t, c, "OUTRO")
+	if code := postSkillFiles(t, c, other, job, evidenceZipOf(t, map[string]string{"a.txt": "x"})); code != http.StatusNotFound {
+		t.Fatalf("other computer %d", code)
+	}
+}
+
+func TestSkillRunInterrupted(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	run, _, token := takenClaudeJob(t, c)
+	c.agent("POST", "/api/agent/hello", token, agentproto.Hello{Name: "PC", Version: agentproto.Version}, nil)
+	g, _ := h.q.GetSkillRun(context.Background(), run)
+	if g.Status != "interrupted" {
+		t.Fatalf("status %q", g.Status)
 	}
 }

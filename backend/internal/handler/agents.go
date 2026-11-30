@@ -296,7 +296,7 @@ func (h *Handler) agentHello(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "resolve updates", err)
 		return
 	}
-	if err := h.q.InterruptTakenRuns(r.Context(), c.ID); err != nil {
+	if err := h.interruptTakenRuns(r.Context(), c.ID); err != nil {
 		internalError(w, "interrupt runs", err)
 		return
 	}
@@ -344,7 +344,7 @@ func (h *Handler) agentNext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if err := h.q.ExpireStaleRuns(ctx); err != nil {
+	if err := h.expireStaleRuns(ctx); err != nil {
 		internalError(w, "expire runs", err)
 		return
 	}
@@ -432,6 +432,8 @@ func (h *Handler) agentResult(w http.ResponseWriter, r *http.Request) {
 		err = h.onRunResult(ctx, j, res)
 	case agentproto.KindTest:
 		err = h.onTestResult(ctx, j, res)
+	case agentproto.KindClaude:
+		err = h.onSkillRunResult(ctx, j, res)
 	case agentproto.KindSendFile:
 		if res.Event == agentproto.EventMissing || res.Event == agentproto.EventFailed {
 			h.uploads.missing(j.ID)

@@ -258,7 +258,7 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Settle stale waiting runs first, so the warnings below see them as interrupted.
-	if err := h.q.ExpireStaleRuns(r.Context()); err != nil {
+	if err := h.expireStaleRuns(r.Context()); err != nil {
 		internalError(w, "expire runs", err)
 		return
 	}

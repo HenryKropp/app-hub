@@ -143,7 +143,7 @@ func (h *Handler) appHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if typ == "all" || typ == "runs" {
-		if err := h.q.ExpireStaleRuns(ctx); err != nil {
+		if err := h.expireStaleRuns(ctx); err != nil {
 			internalError(w, "expire runs", err)
 			return
 		}

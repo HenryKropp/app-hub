@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
+	"github.com/HenryKropp/app-hub/backend/internal/manifest"
 	"github.com/HenryKropp/app-hub/backend/internal/skillpack"
 )
 
@@ -145,4 +148,155 @@ func (h *Handler) launchSkillRun(ctx context.Context, s sqlc.Skill, me sqlc.Pers
 	}
 	h.keyAudit(ctx, me.ID, "skill_run_start", "POST /api/skills/{id}/runs")
 	return run, nil, nil
+}
+
+// expireStaleRuns closes app runs and skill runs whose job never started.
+func (h *Handler) expireStaleRuns(ctx context.Context) error {
+	if err := h.q.ExpireStaleRuns(ctx); err != nil {
+		return err
+	}
+	return h.q.ExpireStaleSkillRuns(ctx)
+}
+
+// interruptTakenRuns closes the runs a computer had open when its Agente restarted.
+func (h *Handler) interruptTakenRuns(ctx context.Context, computerID int64) error {
+	if err := h.q.InterruptTakenRuns(ctx, computerID); err != nil {
+		return err
+	}
+	return h.q.InterruptTakenSkillRuns(ctx, computerID)
+}
+
+// agentSkillFiles stores the files a skill run made (POST
+// /api/agent/jobs/{id}/skill-files): one zip, once per job, sent before the
+// Finished result.
+func (h *Handler) agentSkillFiles(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.currentComputer(w, r)
+	if !ok {
+		return
+	}
+	j, ok := h.jobForComputer(w, r, c)
+	if !ok {
+		return
+	}
+	if j.Kind != agentproto.KindClaude || !j.SkillRunID.Valid {
+		writeError(w, http.StatusBadRequest, "Esse pedido não é de skill.")
+		return
+	}
+	if j.Status != "taken" {
+		writeError(w, http.StatusConflict, "Esta execução já terminou.")
+		return
+	}
+	ctx := r.Context()
+	runID := j.SkillRunID.Int64
+	existing, err := h.q.ListSkillRunFiles(ctx, runID)
+	if err != nil {
+		internalError(w, "list skill files", err)
+		return
+	}
+	for _, f := range existing {
+		if !f.KeptOnPc {
+			writeError(w, http.StatusConflict, "Os arquivos desta execução já foram enviados.")
+			return
+		}
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, agentproto.MaxSkillRunBytes+1<<20))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "Os arquivos passaram de 10 MB.")
+		return
+	}
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Não consegui ler os arquivos.")
+		return
+	}
+	type entry struct {
+		path string
+		data []byte
+	}
+	var entries []entry
+	seen := map[string]bool{}
+	var total int64
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() || !manifest.SafeRelative(f.Name) || strings.Contains(f.Name, `\`) {
+			continue
+		}
+		if seen[f.Name] {
+			writeError(w, http.StatusBadRequest, "O zip repete um arquivo.")
+			return
+		}
+		seen[f.Name] = true
+		if len(entries) >= agentproto.MaxSkillRunFiles {
+			writeError(w, http.StatusRequestEntityTooLarge, "Passou de 100 arquivos.")
+			return
+		}
+		rc, err := f.Open()
+		if err != nil {
+			continue
+		}
+		// The zip's declared sizes are not trusted: read at most what is left.
+		data, err := io.ReadAll(io.LimitReader(rc, agentproto.MaxSkillRunBytes-total+1))
+		rc.Close()
+		if err != nil {
+			continue
+		}
+		total += int64(len(data))
+		if total > agentproto.MaxSkillRunBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "Os arquivos passaram de 10 MB.")
+			return
+		}
+		entries = append(entries, entry{f.Name, data})
+	}
+	for _, e := range entries {
+		// The Finished result, sent after this upload, carries new/changed.
+		if _, err := h.q.AddSkillRunFile(ctx, sqlc.AddSkillRunFileParams{SkillRunID: runID, RelPath: e.path, Size: int64(len(e.data)), Change: "new", Content: e.data}); err != nil {
+			internalError(w, "insert skill file", err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// onSkillRunResult records what the Agente reported for a skill run.
+func (h *Handler) onSkillRunResult(ctx context.Context, j sqlc.AgentJob, res agentproto.Result) error {
+	if !j.SkillRunID.Valid {
+		return h.finishJob(ctx, j.ID, "failed", res)
+	}
+	runID := j.SkillRunID.Int64
+	if res.Event == agentproto.EventStarted {
+		return h.q.StartSkillRun(ctx, runID)
+	}
+	run, err := h.q.GetSkillRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	jobStatus := "done"
+	fin := sqlc.FinishSkillRunParams{ID: runID, Status: "done", Request: res.Request, FinalText: res.FinalText, TextUnreadable: res.TextUnreadable}
+	if res.Event == agentproto.EventFailed {
+		jobStatus, fin.Status, fin.ErrorMessage = "failed", "error", res.Error
+		fin.Request, fin.FinalText = "", ""
+	}
+	if err := h.q.FinishSkillRun(ctx, fin); err != nil {
+		return err
+	}
+	if res.Event != agentproto.EventFailed {
+		for _, f := range res.Files {
+			if f.Change != "changed" {
+				continue
+			}
+			if err := h.q.SetSkillRunFileChange(ctx, sqlc.SetSkillRunFileChangeParams{SkillRunID: runID, RelPath: f.Path, Change: "changed"}); err != nil {
+				return err
+			}
+		}
+		for _, f := range res.KeptOnPC {
+			change := "new"
+			if f.Change == "changed" {
+				change = "changed"
+			}
+			if _, err := h.q.AddSkillRunFile(ctx, sqlc.AddSkillRunFileParams{SkillRunID: runID, RelPath: f.Path, Size: f.Size, Change: change, KeptOnPc: true}); err != nil {
+				return err
+			}
+		}
+	}
+	h.keyAudit(ctx, run.PersonID, "skill_run_finish", "POST /api/agent/jobs/{id}/result")
+	return h.finishJob(ctx, j.ID, jobStatus, res)
 }

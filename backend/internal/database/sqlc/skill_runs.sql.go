@@ -441,6 +441,22 @@ func (q *Queries) ListSkillRuns(ctx context.Context, arg ListSkillRunsParams) ([
 	return items, nil
 }
 
+const setSkillRunFileChange = `-- name: SetSkillRunFileChange :exec
+UPDATE skill_run_files SET change = $1
+WHERE skill_run_id = $2 AND rel_path = $3 AND NOT kept_on_pc
+`
+
+type SetSkillRunFileChangeParams struct {
+	Change     string `json:"change"`
+	SkillRunID int64  `json:"skill_run_id"`
+	RelPath    string `json:"rel_path"`
+}
+
+func (q *Queries) SetSkillRunFileChange(ctx context.Context, arg SetSkillRunFileChangeParams) error {
+	_, err := q.db.Exec(ctx, setSkillRunFileChange, arg.Change, arg.SkillRunID, arg.RelPath)
+	return err
+}
+
 const setSkillRunFolder = `-- name: SetSkillRunFolder :exec
 INSERT INTO skill_run_folders (person_id, skill_id, folder) VALUES ($1, $2, $3)
 ON CONFLICT (person_id, skill_id) DO UPDATE SET folder = EXCLUDED.folder, updated_at = now()

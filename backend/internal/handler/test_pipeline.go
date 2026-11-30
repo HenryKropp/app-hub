@@ -70,7 +70,7 @@ func (h *Handler) StartTestPipeline(ctx context.Context) {
 func (h *Handler) testPipelineTick(ctx context.Context, now time.Time) {
 	// Runs first: ExpireStaleRuns finds a stale run through its job still
 	// pending, so failing the job first would leave the run waiting forever.
-	if err := h.q.ExpireStaleRuns(ctx); err != nil {
+	if err := h.expireStaleRuns(ctx); err != nil {
 		slog.Error("pipeline expire runs", "err", err)
 	}
 	if err := h.q.ExpireStaleJobs(ctx); err != nil {

@@ -371,7 +371,7 @@ func (h *Handler) applySources(w http.ResponseWriter, r *http.Request, a sqlc.Ap
 			return a, sqlc.AppVersion{}, false, false
 		}
 	}
-	if err := h.q.ExpireStaleRuns(ctx); err != nil {
+	if err := h.expireStaleRuns(ctx); err != nil {
 		internalError(w, "expire runs", err)
 		return a, sqlc.AppVersion{}, false, false
 	}

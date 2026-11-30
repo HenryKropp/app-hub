@@ -59,7 +59,7 @@ func (h *Handler) StartScheduler(ctx context.Context) {
 func (h *Handler) schedulerTick(ctx context.Context, now time.Time) {
 	// Runs whose computer never took them settle even when nobody has a
 	// page open, so "anterior ainda rodando" does not last forever.
-	if err := h.q.ExpireStaleRuns(ctx); err != nil {
+	if err := h.expireStaleRuns(ctx); err != nil {
 		slog.Error("scheduler expire runs", "err", err)
 	}
 	due, err := h.q.DueSchedules(ctx, pgtype.Timestamptz{Time: now, Valid: true})

@@ -86,3 +86,7 @@ WHERE deleted_at IS NULL AND content IS NOT NULL
 INSERT INTO agent_jobs (computer_id, skill_run_id, kind, payload)
 VALUES ($1, $2, 'claude', $3)
 RETURNING *;
+
+-- name: SetSkillRunFileChange :exec
+UPDATE skill_run_files SET change = sqlc.arg(change)
+WHERE skill_run_id = sqlc.arg(skill_run_id) AND rel_path = sqlc.arg(rel_path) AND NOT kept_on_pc;

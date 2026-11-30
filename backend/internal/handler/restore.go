@@ -26,7 +26,7 @@ type restoreJSON struct {
 // current version. It records the current state as a version (safety copy).
 func (h *Handler) prepareRestore(w http.ResponseWriter, r *http.Request, a sqlc.App, target sqlc.GetAppVersionRow) (sqlc.AppVersion, versions.Snapshot, bool) {
 	ctx := r.Context()
-	if err := h.q.ExpireStaleRuns(ctx); err != nil {
+	if err := h.expireStaleRuns(ctx); err != nil {
 		internalError(w, "expire runs", err)
 		return sqlc.AppVersion{}, nil, false
 	}
