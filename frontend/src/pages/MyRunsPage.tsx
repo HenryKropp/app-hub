@@ -117,12 +117,15 @@ export function MyRunsPage() {
       {listed && listed.length > 0 && (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
           {listed.map((r) => {
+            const skill = r.kind === "skill"
+            const runUrl = skill ? `/skills/execucoes/${r.id}` : `/execucoes/${r.id}`
             return (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 transition-colors hover:bg-muted/50">
+              <li key={`${skill ? "s" : "a"}${r.id}`} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 transition-colors hover:bg-muted/50">
                 <div className="min-w-0">
-                  <Link to={`/apps/${r.app_id}`} className="font-medium leading-snug hover:underline">
+                  <Link to={skill ? runUrl : `/apps/${r.app_id}`} className="font-medium leading-snug hover:underline">
                     {r.app_name}
                   </Link>
+                  {skill && <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">Skill</span>}
                   <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
                     <RunState status={r.status} />
                     <span>· <span className="font-mono text-[0.8rem]">{formatWhen(r.created_at)}</span> · <span className="font-mono text-[0.8rem]">{formatDuration(r.started_at, r.finished_at)}</span></span>
@@ -131,11 +134,11 @@ export function MyRunsPage() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <Link to={`/execucoes/${r.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <Link to={runUrl} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     Ver e baixar
                   </Link>
                   {/* Someone else's folder is on their computer, not on mine. */}
-                  {r.person_id === person?.id && (
+                  {!skill && r.person_id === person?.id && (
                     <Button
                       size="sm"
                       variant="outline"

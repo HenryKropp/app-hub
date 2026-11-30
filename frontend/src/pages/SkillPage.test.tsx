@@ -2,9 +2,10 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { api, type SkillDetail } from "@/lib/api"
+import { api, type Computer, type SkillDetail } from "@/lib/api"
 import * as auth from "@/lib/auth"
 import { ALL_CAN, ana, VIEW_ONLY } from "@/test/fixtures"
+import { ComputerStatusProvider } from "@/lib/computer-status"
 import { SkillPage } from "./SkillPage"
 
 const detail = (o: Partial<SkillDetail> = {}): SkillDetail => ({
@@ -25,7 +26,7 @@ const mount = () =>
   render(
     <MemoryRouter initialEntries={["/skills/5"]}>
       <Routes>
-        <Route path="/skills/:id" element={<SkillPage />} />
+        <Route path="/skills/:id" element={<ComputerStatusProvider><SkillPage /></ComputerStatusProvider>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -72,4 +73,24 @@ test("opens a support file", async () => {
   mount()
   await user.click(await screen.findByRole("button", { name: "modelo.csv" }))
   expect(await screen.findByText("a,b")).toBeInTheDocument()
+})
+
+test("the play button opens the dialog when there is a connected computer", async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, "skill").mockResolvedValue(detail())
+  vi.spyOn(api, "skillRuns").mockResolvedValue({ items: [], more: false })
+  vi.spyOn(api, "computers").mockResolvedValue({ computers: [{ id: 1, name: "PC do Renan", connected: true } as Computer], expected_version: "", agent_available: true })
+  vi.spyOn(api, "skillRunFolder").mockResolvedValue({ folder: "C:\\R" })
+  mount()
+  await user.click(await screen.findByRole("button", { name: /Rodar no meu Claude/ }))
+  expect(await screen.findByText('Rodar "PDF em tabela" no meu Claude')).toBeInTheDocument()
+})
+
+test("without a connected computer the play button is disabled with the reason", async () => {
+  vi.spyOn(api, "skill").mockResolvedValue(detail())
+  vi.spyOn(api, "skillRuns").mockResolvedValue({ items: [], more: false })
+  vi.spyOn(api, "computers").mockResolvedValue({ computers: [], expected_version: "", agent_available: true })
+  mount()
+  expect(await screen.findByRole("button", { name: /Rodar no meu Claude/ })).toBeDisabled()
+  expect(await screen.findByText("Conecte seu computador em Configurações › Meu computador.")).toBeInTheDocument()
 })

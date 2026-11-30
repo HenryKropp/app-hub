@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, Check, Copy, Lock } from "lucide-react"
+import { ArrowLeft, Check, Copy, Lock, Play } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { LoadError, PageHeader } from "@/components/bits"
-import { ApiError, api, type SkillDetail } from "@/lib/api"
-import { relativeDate } from "@/lib/runs"
+import { SkillRunDialog } from "@/components/SkillRunDialog"
+import { ApiError, api, type RunListItem, type SkillDetail } from "@/lib/api"
+import { useComputerStatus } from "@/lib/computer-status"
+import { formatWhen, relativeDate } from "@/lib/runs"
 import { cn } from "@/lib/utils"
+import { SKILL_RUN_STATUS } from "./SkillRunPage"
 import { skillSource } from "./NewSkillPage"
 import { usedBy } from "./SkillsPage"
 
@@ -22,6 +25,13 @@ export function SkillPage() {
   const [content, setContent] = useState("")
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [runOpen, setRunOpen] = useState(false)
+  const [runs, setRuns] = useState<RunListItem[]>([])
+  const { info, connected } = useComputerStatus()
+
+  useEffect(() => {
+    api.skillRuns(id).then((l) => setRuns(l.items), () => {})
+  }, [id, tries])
 
   useEffect(() => {
     api.skill(id).then((s) => { setD(s); setOpen("SKILL.md") }, (e: Error) => setError(e.message))
@@ -91,6 +101,23 @@ export function SkillPage() {
       </p>
       {notice && <p role="status" className="mt-4 rounded-lg border border-border px-4 py-2.5 text-sm">{notice}</p>}
 
+      {d.can.view && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button type="button" variant="run" className="gap-1.5 [&_svg]:fill-current" disabled={connected === false} onClick={() => setRunOpen(true)}>
+            <Play className="size-4" /> Rodar no meu Claude
+          </Button>
+          {connected === false && <p className="text-sm text-muted-foreground">Conecte seu computador em Configurações › Meu computador.</p>}
+        </div>
+      )}
+      {d.can.view && (
+        <SkillRunDialog
+          skill={{ id, name: d.name }}
+          computerName={(info?.computers.find((c) => c.connected) ?? info?.computers[0])?.name ?? ""}
+          open={runOpen}
+          onClose={() => setRunOpen(false)}
+        />
+      )}
+
       <section className={cn(box, "mt-6")}>
         <h2 className="font-heading text-base">Como usar</h2>
         <p className="mt-1.5 text-sm">
@@ -147,6 +174,22 @@ export function SkillPage() {
         </nav>
         <pre className={cn(box, "overflow-x-auto font-mono text-[13px] leading-relaxed whitespace-pre-wrap")}>{open === "SKILL.md" ? d.skill_md : content}</pre>
       </section>
+
+      {runs.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-2.5 font-heading text-base">Execuções</h2>
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {runs.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                <Link to={`/skills/execucoes/${r.id}`} className="hover:underline">
+                  <span className="font-mono text-[0.8rem]">{formatWhen(r.created_at)}</span> · {r.person_name}
+                </Link>
+                <span className="text-muted-foreground">{SKILL_RUN_STATUS[r.status as keyof typeof SKILL_RUN_STATUS] ?? r.status}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-8">
         <h2 className="mb-2.5 font-heading text-base">Versões</h2>

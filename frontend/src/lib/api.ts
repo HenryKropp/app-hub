@@ -286,6 +286,15 @@ export type ActiveRun = {
 export type RunListItem = {
   id: number; app_id: number; app_name: string; status: RunStatus; output_folder: string; person_id: number; person_name: string
   created_at: string; started_at: string | null; finished_at: string | null; file_count: number
+  /** "skill" rows carry the skill id in app_id and its name in app_name. Missing means an app run. */
+  kind?: "app" | "skill"
+}
+export type SkillRunFile = { id: number; path: string; size: number; change: string; kept_on_pc: boolean; deleted_at: string | null }
+export type SkillRun = {
+  id: number; skill_id: number; version: number; status: "waiting" | "running" | "done" | "error" | "interrupted"
+  folder: string; mode: string; extra: string; created_at: string; skill_name: string; person_name: string; computer_name: string
+  request: string; final_text: string; text_unreadable: boolean; error_message: string
+  started_at: string | null; finished_at: string | null; files: SkillRunFile[]
 }
 /** How often a schedule runs (ADR 024). days: 0 = domingo .. 6 = sábado. */
 export type Frequency = { kind: "minutes" | "hours" | "daily" | "weekdays" | "monthly"; every?: number; at?: string; days?: number[]; day?: number }
@@ -734,6 +743,10 @@ export const api = {
   stopRun: (id: number) => request<void>("POST", `/api/runs/${id}/stop`),
   runs: (scope: "mine" | "all", before?: number) =>
     request<RunList>("GET", `/api/runs?scope=${scope}${before ? `&before=${before}` : ""}`),
+  skillRunFolder: (id: number) => request<{ folder: string }>("GET", `/api/skills/${id}/run-folder`),
+  startSkillRun: (id: number, b: { folder: string; extra: string }) => request<SkillRun>("POST", `/api/skills/${id}/runs`, b),
+  skillRun: (id: number | string) => request<SkillRun>("GET", `/api/skill-runs/${id}`),
+  skillRuns: (id: number, before?: number) => request<RunList>("GET", `/api/skills/${id}/runs${before ? `?before=${before}` : ""}`),
   appRuns: (appId: number | string) => request<RunSummary[]>("GET", `/api/apps/${appId}/runs`),
   appSchedules: (appId: number | string) => request<Schedule[]>("GET", `/api/apps/${appId}/schedules`),
   mySchedules: () => request<Schedule[]>("GET", "/api/me/schedules"),
@@ -811,6 +824,7 @@ export const api = {
 export const accessReviewExportUrl = (reviewId: number) => workspaceUrl(`/api/access-review/${reviewId}/export`)
 export const AGENT_DOWNLOAD_URL = workspaceUrl("/api/agent/download")
 export const fileUrl = (runId: number, fileId: number) => workspaceUrl(`/api/runs/${runId}/files/${fileId}`)
+export const skillRunFileUrl = (runId: number, fileId: number) => workspaceUrl(`/api/skill-runs/${runId}/files/${fileId}`)
 export const groupZipUrl = (runId: number, index: number) => workspaceUrl(`/api/runs/${runId}/groups/${index}/zip`)
 export const runDownloadUrl = (runId: number) => workspaceUrl(`/api/runs/${runId}/download`)
 export const selectedUrl = (runId: number, fileIds: number[]) => workspaceUrl(`/api/runs/${runId}/selected?files=${fileIds.join(",")}`)

@@ -8,6 +8,7 @@ import { NewArtifactPage } from "@/pages/NewArtifactPage"
 import { ArtifactPage } from "@/pages/ArtifactPage"
 import { SkillsPage } from "@/pages/SkillsPage"
 import { NewSkillPage } from "@/pages/NewSkillPage"
+import { SkillRunPage } from "@/pages/SkillRunPage"
 import { SkillPage } from "@/pages/SkillPage"
 import { AppPage } from "@/pages/AppPage"
 import { HomePage } from "@/pages/HomePage"
@@ -88,6 +89,7 @@ function Routed() {
         <Route path="artifacts/:id" element={<ArtifactPage />} />
         <Route path="skills" element={<SkillsPage />} />
         <Route path="skills/nova" element={<NewSkillPage />} />
+        <Route path="skills/execucoes/:id" element={<SkillRunPage />} />
         <Route path="skills/:id" element={<SkillPage />} />
         <Route path="equipe" element={<TeamPage />} />
         <Route path="servidor" element={<ServerPage />} />

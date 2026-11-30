@@ -136,3 +136,12 @@ test("no Rodando agora block when nothing runs, and no Parar when the Agente can
   const block = await screen.findByRole("region", { name: "Rodando agora" })
   expect(within(block).queryByRole("button", { name: "Parar" })).toBeNull()
 })
+
+test("a skill row links to the skill run page, has the Skill tag and no app rerun button", async () => {
+  vi.spyOn(api, "runs").mockResolvedValue({ items: [item({ id: 41, app_id: 5, app_name: "PDF em tabela", kind: "skill" })], more: false })
+  mount()
+  expect(await screen.findByRole("link", { name: "PDF em tabela" })).toHaveAttribute("href", "/skills/execucoes/41")
+  expect(screen.getByRole("link", { name: "Ver e baixar" })).toHaveAttribute("href", "/skills/execucoes/41")
+  expect(screen.getByText("Skill")).toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Rodar de novo" })).not.toBeInTheDocument()
+})
