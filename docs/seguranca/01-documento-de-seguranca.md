@@ -277,6 +277,7 @@ tela do Ziv. O Claude enxerga só o que aquela pessoa enxerga.
 | Ver teste de versão nova | Etapas do teste e registro do console, com senhas mascaradas |
 | Baixar arquivo de teste | **Conteúdo** de um arquivo gerado no teste (texto até 200 KB; só dono ou administrador) |
 | Ver registro do app compartilhado e problemas | Trechos de registro, com senhas mascaradas |
+| Usar uma skill da empresa | Texto da skill e, um por vez, os arquivos de apoio (só as skills que a pessoa vê; cada uso fica anotado) |
 
 "Senhas mascaradas" quer dizer: os valores guardados no cofre daquele app
 (com 4 caracteres ou mais) são trocados por •••• antes de sair. Uma senha que
