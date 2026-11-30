@@ -20,6 +20,7 @@ Na dúvida entre app e app com tela: se a pessoa só precisa do resultado, é ap
 | Resultado | Gravar em `C:\Users\...`, na Área de Trabalho ou numa pasta fixa | Gravar com caminho relativo, na pasta do app (ex.: `saida/relatorio.xlsx`). Todo arquivo novo ou mudado vai sozinho para a pasta de saída da execução |
 | Mensagens | Abrir janela ou notificação | `print()`: o que o programa escreve vira um arquivo de texto na saída |
 | Senhas e chaves | Escritas no código ou num `config.py` | `os.environ["NOME"]` (Node: `process.env.NOME`), o nome em `keys` e o valor no cofre (`enviar_chaves`) |
+| Sites de fora | Chamar um site sem dizer | Todo site que o app acessa vai em `sites` no manifesto (`api.exemplo.com` ou `*.exemplo.com`). A TI aprova a lista; no servidor, o resto é barrado. O Ziv põe `HTTPS_PROXY` no app: `requests`, `httpx` e `fetch` do Node usam sozinhos. Site proibido pela empresa faz a versão ser recusada. |
 | Tela | `webbrowser.open`, servidor local em `localhost`, tkinter | App com tela: escuta em `0.0.0.0` na porta da variável `PORT` e é publicado com `publicar_app_com_tela` |
 | Relatório para ler | Gerar HTML e abrir no navegador | `publicar_artifact` |
 | Repetir todo dia | Loop com `sleep`, Agendador do Windows | Um app que roda uma vez e termina; a pessoa agenda na ficha do app no Ziv |

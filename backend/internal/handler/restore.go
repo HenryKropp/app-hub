@@ -44,6 +44,9 @@ func (h *Handler) prepareRestore(w http.ResponseWriter, r *http.Request, a sqlc.
 		return sqlc.AppVersion{}, nil, false
 	}
 	cur, snap, readable, err := h.checkVersionLocked(ctx, a)
+	if writeIfForbidden(w, err) {
+		return cur, nil, false
+	}
 	if err != nil {
 		internalError(w, "version check", err)
 		return cur, nil, false
@@ -142,6 +145,12 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 	var m manifest.Manifest
 	if err := json.Unmarshal(a.Manifest, &m); err != nil {
 		internalError(w, "decode manifest", err)
+		return
+	}
+	if rs, err := h.riskOfSnapshot(r.Context(), m, targetSnap); err != nil {
+		internalError(w, "restore risk", err)
+		return
+	} else if h.refuseForbidden(w, r.Context(), rs) {
 		return
 	}
 	// From here files change on disk: finish and record even if the client leaves.

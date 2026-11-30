@@ -71,6 +71,10 @@ func (h *Handler) checkSentFiles(w http.ResponseWriter, r *http.Request, m manif
 		}
 		decoded[name] = data
 	}
+	// A site the company forbade, in the code or the ficha, stops it here.
+	if h.refuseForbidden(w, r.Context(), risk.Of(m, decoded)) {
+		return nil, false
+	}
 	// Scan every file before any filesystem or database persistence. Only where
 	// each probable secret sits leaves this handler (file, line, variable name),
 	// so the person can fix it; values and source text never do. Confirmation
@@ -161,6 +165,7 @@ type fichaUpdate struct {
 	Runtime    *manifest.Runtime  `json:"runtime"`    // scripts only; ignored for web
 	Keys       *[]manifest.Key    `json:"keys"`       // scripts only: the vault's key names
 	Teste      *manifest.Teste    `json:"teste"`      // the version's test plan (Etapa 2)
+	Sites      *[]string          `json:"sites"`      // sites the app talks to (ADR 051)
 }
 
 // applyFicha returns m with f's set fields; nil fields keep m's value.
@@ -184,6 +189,9 @@ func applyFicha(m manifest.Manifest, f *fichaUpdate) manifest.Manifest {
 		if f.Runtime != nil {
 			m.Runtime = *f.Runtime
 		}
+	}
+	if f.Sites != nil {
+		m.Sites = *f.Sites
 	}
 	if f.Keys != nil { // every kind with a vault (MCP F2)
 		m.Keys = *f.Keys

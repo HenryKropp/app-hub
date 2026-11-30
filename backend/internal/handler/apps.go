@@ -20,6 +20,7 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/governance"
 	"github.com/HenryKropp/app-hub/backend/internal/hostpath"
 	"github.com/HenryKropp/app-hub/backend/internal/manifest"
+	"github.com/HenryKropp/app-hub/backend/internal/risk"
 	"github.com/HenryKropp/app-hub/backend/internal/scanner"
 )
 
@@ -573,6 +574,9 @@ func (h *Handler) writeApp(w http.ResponseWriter, r *http.Request, me sqlc.Perso
 	}
 	if errs := m.Validate(); len(errs) > 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": errs[0], "errors": errs})
+		return sqlc.App{}, false
+	}
+	if h.refuseForbidden(w, r.Context(), risk.Of(m, nil)) {
 		return sqlc.App{}, false
 	}
 

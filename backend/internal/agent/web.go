@@ -201,6 +201,7 @@ func (r *Runner) runWeb(ctx context.Context, p agentproto.RunPayload, report fun
 	// The vault's keys go only to the app, after the libraries are ready.
 	env = append(env, "PORT="+strconv.Itoa(port), "BASE_URL="+url, "APPHUB_DATA_DIR="+p.OutputFolder)
 	env = append(env, vaultEnv(p.KeyValues)...)
+	env = append(env, p.SiteEnv...)
 
 	before, err := TakeSnapshot(p.OutputFolder)
 	if err != nil {

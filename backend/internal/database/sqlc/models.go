@@ -134,6 +134,21 @@ type AppSecurity struct {
 	ReviewedAt           pgtype.Timestamptz `json:"reviewed_at"`
 }
 
+type AppSiteUse struct {
+	AppID       int64              `json:"app_id"`
+	Host        string             `json:"host"`
+	Port        int32              `json:"port"`
+	Origin      string             `json:"origin"`
+	Day         pgtype.Date        `json:"day"`
+	Decision    string             `json:"decision"`
+	Connections int32              `json:"connections"`
+	BytesOut    int64              `json:"bytes_out"`
+	BytesIn     int64              `json:"bytes_in"`
+	FirstAt     pgtype.Timestamptz `json:"first_at"`
+	LastAt      pgtype.Timestamptz `json:"last_at"`
+	RunID       pgtype.Int8        `json:"run_id"`
+}
+
 type AppTestPlan struct {
 	AppID        int64              `json:"app_id"`
 	Fingerprint  string             `json:"fingerprint"`
@@ -374,6 +389,13 @@ type Favorite struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type ForbiddenSite struct {
+	Host    string             `json:"host"`
+	Note    string             `json:"note"`
+	AddedBy pgtype.Int8        `json:"added_by"`
+	AddedAt pgtype.Timestamptz `json:"added_at"`
+}
+
 type GovernanceEvent struct {
 	ID         int64              `json:"id"`
 	ItemKind   pgtype.Text        `json:"item_kind"`
@@ -612,6 +634,8 @@ type SecuritySetting struct {
 	VersionRule           string `json:"version_rule"`
 	CodeChannel           string `json:"code_channel"`
 	McpRestricted         bool   `json:"mcp_restricted"`
+	EgressBlock           bool   `json:"egress_block"`
+	EgressTestNewSites    string `json:"egress_test_new_sites"`
 }
 
 type ServerSetting struct {

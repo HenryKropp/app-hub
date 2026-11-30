@@ -10,8 +10,9 @@ import { BuildEditor, choiceProblems, DependsEditor, IdentityEditor, InputsEdito
 import { EditLink, Part, SaveBar, Section } from "@/components/ficha/Part"
 import { BuildView, InputList, Notes, OtherApps, OutputList, People, RunList } from "@/components/ficha/views"
 import { MakeShared, SharedSection } from "@/components/ficha/shared/SharedSection"
-import { mayApprove } from "@/lib/permissions"
+import { mayApprove, maySites } from "@/lib/permissions"
 import { RuleSection } from "@/components/governance/RuleSection"
+import { AppSites } from "@/components/security/AppSites"
 import { HistoryList } from "@/components/governance/HistoryList"
 import { AppControlBar } from "@/components/ficha/AppControl"
 import { ArchiveApp } from "@/components/ficha/ArchiveApp"
@@ -529,6 +530,7 @@ export function AppPage() {
             <AppControlBar className="" appId={app.id} control={control} gov={gov} canApprove={mayApprove(person)} onChanged={(c) => setApp({ ...app, control: c })} />
           )}
           {gov && <RuleSection kind="app" id={app.id} gov={gov} onChanged={setGov} />}
+          <AppSites appId={app.id} canManage={maySites(person, !!gov?.it_on)} />
           {can.tech && person && <AccessSection target={{ kind: "app", id: app.id, can: app.can, areaName: app.manifest.area }} me={person} />}
           {/* Arquivar (ADR 031): only the owner or an administrator. */}
           {can.access && <ArchiveApp appId={app.id} name={m.name} shared={!!app.shared && app.shared.status !== "draft"} />}

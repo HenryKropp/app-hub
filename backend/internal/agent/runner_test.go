@@ -111,14 +111,18 @@ func TestRunGivesVaultKeysToTheApp(t *testing.T) {
 	if res := r.Run(context.Background(), p, func(agentproto.Result) {}); res.Event != agentproto.EventFinished {
 		t.Fatalf("result %+v", res)
 	}
-	if strings.Join(l.env, "|") != "API_TOKEN=abc=1|SENHA_EMAIL=s3gredo" {
+	// The vault's keys, then the site proxy (ADR 051).
+	if len(l.env) < 3 || strings.Join(l.env[:2], "|") != "API_TOKEN=abc=1|SENHA_EMAIL=s3gredo" ||
+		!strings.HasPrefix(envValue(l.env, "HTTPS_PROXY"), "http://127.0.0.1:") {
 		t.Fatalf("env %v", l.env)
 	}
-	// Without a vault the app gets nothing extra.
+	// Without a vault the app gets only the site proxy.
 	l2 := &fakeLauncher{}
 	r2 := &Runner{Launcher: l2, StateDir: t.TempDir()}
 	r2.Run(context.Background(), agentproto.RunPayload{RunID: 10, AppFolder: app, Exe: "Ferramenta CVM.exe", OutputFolder: app}, func(agentproto.Result) {})
-	if l2.env != nil {
-		t.Fatalf("env without vault %v", l2.env)
+	for _, kv := range l2.env {
+		if !strings.Contains(strings.ToUpper(kv), "PROXY=") {
+			t.Fatalf("env without vault %v", l2.env)
+		}
 	}
 }

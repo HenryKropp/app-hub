@@ -9,12 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"net/http"
-	"os"
 	"path"
-	"path/filepath"
-	"strings"
 
 	"github.com/HenryKropp/app-hub/backend/internal/database/sqlc"
 	"github.com/HenryKropp/app-hub/backend/internal/governance"
@@ -41,35 +37,8 @@ func (h *Handler) governed(ctx context.Context) bool {
 	return h.workspace != nil && !govApplying(ctx)
 }
 
-var skipDirs = map[string]bool{"node_modules": true, ".venv": true, "venv": true, "__pycache__": true, ".git": true}
-
 // riskOfFolder reads the risk of an app's code folder (text files only).
-func riskOfFolder(folder string, m manifest.Manifest) risk.Set {
-	files := map[string][]byte{}
-	_ = filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if p != folder && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if len(files) >= 2000 {
-			return filepath.SkipAll
-		}
-		if info, err := d.Info(); err != nil || info.Size() > 200<<10 {
-			return nil
-		}
-		if b, err := os.ReadFile(p); err == nil {
-			rel, _ := filepath.Rel(folder, p)
-			files[filepath.ToSlash(rel)] = b
-		}
-		return nil
-	})
-	return risk.Of(m, files)
-}
+func riskOfFolder(folder string, m manifest.Manifest) risk.Set { return risk.OfFolder(folder, m) }
 
 func decodeInputFiles(files map[string]manifest.InputFile) map[string][]byte {
 	out := map[string][]byte{}

@@ -178,6 +178,12 @@ func (h *Handler) onRunResult(ctx context.Context, j sqlc.AgentJob, res agentpro
 		return h.finishJob(ctx, j.ID, "failed", res)
 	}
 	runID := j.RunID.Int64
+	if (len(res.Sites) > 0 || res.SitesNote != "") && res.Event != agentproto.EventStarted {
+		if row, err := h.q.GetRun(ctx, runID); err == nil {
+			h.recordPCSites(ctx, row.AppID, runID, res.Sites)
+			h.recordPCSitesNote(ctx, row.AppID, res.SitesNote)
+		}
+	}
 	switch res.Event {
 	case agentproto.EventStarted:
 		return h.q.StartRun(ctx, sqlc.StartRunParams{ID: runID, AppVersion: res.AppVersion})

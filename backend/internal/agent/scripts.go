@@ -218,6 +218,7 @@ func (r *Runner) runScriptIn(ctx context.Context, p agentproto.RunPayload, repor
 	for name, value := range p.KeyValues {
 		env = append(env, name+"="+value)
 	}
+	env = append(env, p.SiteEnv...) // the site proxy: the script only, not pip or npm
 	cmd := exec.Command(executable, args...)
 	cmd.Dir, cmd.Env, cmd.Stdin = work, env, strings.NewReader(stdin.String())
 	var log limitedBuffer

@@ -39,9 +39,12 @@ func (r *Runner) RunTest(ctx context.Context, p agentproto.TestPayload, folder s
 	script := p.Script
 	run := agentproto.RunPayload{AppFolder: folder, Exe: script.Manifest.Entrypoint, OutputFolder: folder,
 		Script: &script, AppName: p.AppName, Keys: p.Keys, KeyValues: p.KeyValues}
-	res := r.runScriptIn(ctx, run, func(agentproto.Result) {}, scriptOpts{
-		ExtraEnv: []string{"ZIV_TESTE=1", "ZIV_PASTA_TESTE=" + folder},
-		Timeout:  timeout,
+	res := withSites(p.ForbiddenSites, func(env []string) agentproto.Result {
+		run.SiteEnv = env
+		return r.runScriptIn(ctx, run, func(agentproto.Result) {}, scriptOpts{
+			ExtraEnv: []string{"ZIV_TESTE=1", "ZIV_PASTA_TESTE=" + folder},
+			Timeout:  timeout,
+		})
 	})
 	values := make([]string, 0, len(p.KeyValues))
 	for _, v := range p.KeyValues {

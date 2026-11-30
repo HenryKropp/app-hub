@@ -65,6 +65,9 @@ type Options struct {
 	// turns them on per company). nil = on. Off blocks building and starting;
 	// stopping, unsharing, copies and sleep keep working.
 	Enabled func(context.Context) bool
+	// PorteiroDir is the folder shared with the porteiro (rules, log);
+	// "" = no rules are written (tests that do not look at them).
+	PorteiroDir string
 }
 
 // ErrSharedOff: the company's screen apps are turned off.
@@ -507,6 +510,26 @@ func (s *Service) start(ctx context.Context, j job, img, dbName string) (string,
 	if err != nil {
 		return "", 0, &failure{msg: "Não foi possível preparar as configurações do app.", log: err.Error()}
 	}
+	network := engine.AppNetwork(s.opt.Tenant.Key, j.app.ID)
+	if j.test {
+		network = engine.AppTestNetwork(s.opt.Tenant.Key, j.app.ID)
+	}
+	labels := map[string]string{engine.Label: strconv.FormatInt(j.app.ID, 10), engine.DeploymentLabel: strconv.FormatInt(j.dep.ID, 10),
+		engine.MemoryLabel: strconv.Itoa(int(j.sa.MemoryMb))}
+	eg, err := s.prepareEgress(ctx, network, labels)
+	if err != nil {
+		msg := "Não foi possível ligar o app no servidor."
+		if errors.Is(err, engine.ErrPorteiro) {
+			msg = engine.ErrPorteiro.Error()
+		}
+		return "", 0, &failure{msg: msg, log: err.Error()}
+	}
+	if eg != nil {
+		if err := s.writeRules(ctx, network, j.app.ID, j.test, *eg, j.m, j.app.FolderPath); err != nil {
+			return "", 0, &failure{msg: "Não foi possível preparar a lista de sites do app.", log: err.Error()}
+		}
+	}
+	proxyEnv(env, eg)
 	appDir := filepath.Join(s.opt.DataDir, "apps", strconv.FormatInt(j.app.ID, 10))
 	name := s.opt.Tenant.ContainerName(j.sa.Slug, j.dep.ID, j.test)
 	data := filepath.Join(appDir, "data")
@@ -529,9 +552,7 @@ func (s *Service) start(ctx context.Context, j job, img, dbName string) (string,
 	defer release()
 	s.setStage(j.dep.ID, StageStart)
 	cid, err := s.eng.Start(ctx, engine.StartSpec{Name: name, Image: img, Env: env, Port: j.rec.Port,
-		MemoryMB: int(j.sa.MemoryMb), CPUs: toFloat(j.sa.Cpus), DataDir: data, Network: engine.AppNetwork(s.opt.Tenant.Key, j.app.ID),
-		Labels: map[string]string{engine.Label: strconv.FormatInt(j.app.ID, 10), engine.DeploymentLabel: strconv.FormatInt(j.dep.ID, 10),
-			engine.MemoryLabel: strconv.Itoa(int(j.sa.MemoryMb))}})
+		MemoryMB: int(j.sa.MemoryMb), CPUs: toFloat(j.sa.Cpus), DataDir: data, Network: network, Labels: labels, Egress: eg})
 	if err != nil {
 		return "", 0, &failure{msg: "Não foi possível ligar o app no servidor.", log: err.Error()}
 	}
@@ -717,6 +738,7 @@ func (s *Service) EndTest(ctx context.Context, depID int64) error {
 	}
 	if d.ContainerID != "" {
 		logErr(s.eng.Remove(ctx, d.ContainerID), "remove test container", "container", d.ContainerID)
+		s.dropNetwork(ctx, d.AppID, true)
 	}
 	if d.ImageID != "" {
 		slug := ""

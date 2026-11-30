@@ -7,6 +7,7 @@ import { SsoSection } from "@/components/admin/SsoSection"
 import { LoadError, PageHeader } from "@/components/bits"
 import { CompanyLinksPanel } from "@/components/ExternalLinks"
 import { GovernancePanel } from "@/components/governance/GovernancePanel"
+import { SitesSection } from "@/components/governance/SitesSection"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, ApiError, type AdminApp, type AdminEvent, type AdminOverview, type CompanyShared, type SecuritySettings } from "@/lib/api"
@@ -150,6 +151,7 @@ export function AdminPage() {
       <AccessReviewSection />
       <CompanyLinksPanel />
       <GovernancePanel />
+      <SitesSection />
       <CompanyControls settings={settings} onSaved={(s) => setData({ ...data, settings: s })} />
       <Companies />
     </>

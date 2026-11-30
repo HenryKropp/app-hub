@@ -46,6 +46,18 @@ export function RequestCard({ request: r, onChanged }: { request: ApprovalReques
           <ul className="mt-0.5 list-disc pl-5 text-xs">{r.risk_added.map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
+      {(r.sites?.length ?? 0) > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-medium">Sites que esta versão usa:</p>
+          <ul className="mt-0.5 list-disc pl-5 font-mono text-xs">{r.sites!.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
+      {(r.sites_in_use?.length ?? 0) > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-medium">Sites que o app já acessou e ninguém liberou:</p>
+          <ul className="mt-0.5 list-disc pl-5 font-mono text-xs">{r.sites_in_use!.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
       {r.steps.length > 0 && (
         <p className="mt-2 flex flex-wrap gap-x-5 text-xs">{r.steps.map((s) => <StepState key={s.step} s={s} />)}</p>
       )}

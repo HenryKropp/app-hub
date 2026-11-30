@@ -335,6 +335,8 @@ export type ApprovalRequest = {
   reason: "new" | "version" | "ficha" | "area"; risk_added: string[]; channel: string; tested: boolean
   status: "open" | "approved" | "rejected" | "auto" | "superseded" | string; requested_by: string; created_at: string
   steps: ApprovalStep[]; waiting?: string; my_steps: string[]
+  /** Every site the version uses, and (open requests) the sites the app reached with no decision yet (ADR 051). */
+  sites?: string[]; sites_in_use?: string[]
 }
 export type ApprovalAudience = { mode: "area" | "company" | "custom"; area_ids: number[]; person_ids: number[] }
 export type VersionRule = "every" | "risk" | "first"
@@ -346,6 +348,15 @@ export type GovernanceSettings = { it_approval: boolean; version_rule: VersionRu
 export type GovernanceEvent = { id: number; kind: string; item_kind: string; item_id: number; actor: string; detail: unknown; created_at: string }
 export type GovernanceEntry = { type: "request" | "event"; at: string; request?: ApprovalRequest; event?: GovernanceEvent }
 export type CompanyMCP = { id: number; kind: string; name: string; person_id: number; person_name: string; created_at: string; last_used_at: string | null; revoked: boolean; expires_at?: string | null }
+export type SiteStatus = "liberado" | "proibido" | "sem_decisao"
+export type SiteOrigin = "servidor" | "teste" | "pc"
+export type AppSite = { host: string; status: SiteStatus; origins: SiteOrigin[]; last_at: string | null; bytes_out: number; bytes_in: number; blocked: number }
+/** pc_note: why a PC did not note this app's sites (latest in 30 days). */
+export type AppSitesPage = { sites: AppSite[]; pc_note: string; pc_note_at: string | null }
+export type ForbiddenSite = { host: string; note: string; added_at: string }
+export type UndecidedSite = { app_id: number; app_name: string; host: string; last_at: string; bytes_out: number; bytes_in: number }
+export type SitesSettings = { block: boolean; test_new_sites: "wait" | "pass" }
+export type SitesInfo = SitesSettings & { forbidden: ForbiddenSite[]; undecided: UndecidedSite[] }
 export type SecuritySettings = { retention_days: number; require_app_approval: boolean; block_embedded_secrets: boolean; local_execution_enabled: boolean }
 export type SecurityApp = { id: number; name: string; classification: string; purpose: string; external_domains: string[]; approved: boolean; suspended: boolean }
 export type SecurityInfo = {
@@ -622,6 +633,12 @@ export const api = {
   artifactGovernance: (id: number) => request<ItemGovernance>("GET", `/api/artifacts/${id}/governance`),
   setAppRule: (id: number, rule: VersionRule | null) => request<ItemGovernance>("PUT", `/api/apps/${id}/governance/rule`, { rule }),
   setArtifactRule: (id: number, rule: VersionRule | null) => request<ItemGovernance>("PUT", `/api/artifacts/${id}/governance/rule`, { rule }),
+  appSites: (id: number) => request<AppSitesPage>("GET", `/api/apps/${id}/sites`),
+  allowAppSite: (id: number, host: string) => request<{ host: string }>("POST", `/api/apps/${id}/sites/allow`, { host }),
+  sites: () => request<SitesInfo>("GET", "/api/governance/sites"),
+  saveSitesSettings: (b: SitesSettings) => request<SitesSettings>("PUT", "/api/governance/sites/settings", b),
+  forbidSite: (host: string, note: string) => request<{ host: string }>("POST", "/api/governance/sites/forbidden", { host, note }),
+  unforbidSite: (host: string) => request<{ host: string }>("DELETE", `/api/governance/sites/forbidden/${encodeURIComponent(host)}`),
   governanceSettings: () => request<GovernanceSettings>("GET", "/api/governance/settings"),
   saveGovernanceSettings: (b: GovernanceSettings) => request<GovernanceSettings>("PUT", "/api/governance/settings", b),
   governanceHistory: (item?: string) => request<GovernanceEntry[]>("GET", `/api/governance/history${item ? `?item=${encodeURIComponent(item)}` : ""}`),

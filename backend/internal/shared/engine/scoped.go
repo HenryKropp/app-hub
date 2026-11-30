@@ -138,3 +138,10 @@ func (s *scoped) RemoveNetwork(ctx context.Context, name string) error {
 	}
 	return s.base.RemoveNetwork(ctx, name)
 }
+
+func (s *scoped) PrepareEgress(ctx context.Context, network string, labels map[string]string, block bool) (Egress, error) {
+	if !s.ownsNetwork(network) {
+		return Egress{}, fmt.Errorf("%w: rede %q", ErrOtherWorkspace, network)
+	}
+	return s.base.PrepareEgress(ctx, network, s.withKey(labels), block)
+}

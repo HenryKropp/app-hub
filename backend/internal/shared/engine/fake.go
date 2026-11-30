@@ -37,6 +37,7 @@ type Fake struct {
 	// CrashOnStart, when set, makes every new container end right away with
 	// this exit code (the program died at start).
 	CrashOnStart *int
+	EgressErr    error // PrepareEgress fails with this
 }
 
 // SetLogs sets what Logs answers.
@@ -314,4 +315,19 @@ func (f *Fake) Running() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// PrepareEgress records the call and answers a fixed porteiro address.
+func (f *Fake) PrepareEgress(ctx context.Context, network string, labels map[string]string, block bool) (Egress, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Down {
+		return Egress{}, ErrUnavailable
+	}
+	if f.EgressErr != nil {
+		return Egress{}, f.EgressErr
+	}
+	f.Networks[network] = true
+	f.Calls = append(f.Calls, fmt.Sprintf("egress %s %v", network, block))
+	return Egress{Block: block, PorteiroIP: "10.0.0.2", Subnet: "10.0.0.0/24"}, nil
 }

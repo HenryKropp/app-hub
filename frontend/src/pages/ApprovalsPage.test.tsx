@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { api, type ApprovalRequest } from "@/lib/api"
+import { api, ApiError, type ApprovalRequest } from "@/lib/api"
 import { ApprovalsPage } from "./ApprovalsPage"
 
 const req = (o: Partial<ApprovalRequest> = {}): ApprovalRequest => ({
@@ -19,6 +19,7 @@ beforeEach(() => {
     { id: 2, name: "Gestão", app_count: 0, leaders: [], members: [] },
   ])
   vi.spyOn(api, "people").mockResolvedValue([])
+  vi.spyOn(api, "sites").mockRejectedValue(new ApiError(403, "não"))
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -76,4 +77,12 @@ test("what went live with a warning stays folded", async () => {
   expect(await screen.findByText(/Foram ao ar com aviso/)).toBeInTheDocument()
   expect(screen.getByText("Nada esperando sua aprovação.")).toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument()
+})
+
+test("TI sees the company's sites next to the approvals", async () => {
+  vi.spyOn(api, "approvals").mockResolvedValue([])
+  vi.spyOn(api, "sites").mockResolvedValue({ block: false, test_new_sites: "wait", forbidden: [], undecided: [] })
+  mount()
+  expect(await screen.findByRole("heading", { name: "Sites" })).toBeInTheDocument()
+  expect(screen.getByLabelText("Bloquear sites fora da lista")).toBeInTheDocument()
 })

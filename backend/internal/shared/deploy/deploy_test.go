@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -426,7 +427,7 @@ func TestEnvFromSettings(t *testing.T) {
 		t.Fatal("db password leaked as a setting")
 	}
 	db := e.Shared(t).DbName
-	if want := e.DBs.URL(db, e.DBs.DBs[db]); env["DATABASE_URL"] != want {
+	if want := throughPorteiro(e.DBs.URL(db, e.DBs.DBs[db])); env["DATABASE_URL"] != want {
 		t.Fatalf("DATABASE_URL %q want %q", env["DATABASE_URL"], want)
 	}
 	rows, _ := e.Q.ListAppConfig(ctx, e.App.ID)
@@ -486,7 +487,7 @@ func TestTestEnvAndNewTestEndsOld(t *testing.T) {
 		env = c.Spec.Env
 	}
 	if env["BASE_URL"] != "http://notas--teste.localhost:8080" ||
-		env["DATABASE_URL"] != e.DBs.URL(first.TestDbName, e.DBs.DBs[first.TestDbName]) ||
+		env["DATABASE_URL"] != throughPorteiro(e.DBs.URL(first.TestDbName, e.DBs.DBs[first.TestDbName])) ||
 		first.TestDbName != "app_"+itoa(e.App.ID)+"_test_"+itoa(first.ID) {
 		t.Fatalf("env %v db %s", env, first.TestDbName)
 	}
@@ -876,15 +877,20 @@ func TestPanicInJobFailsDeployment(t *testing.T) {
 	}
 }
 
-// Each app runs on its own network (live and test boxes), removed on unshare.
+// Each app runs on its own network, and its test box on another one (the
+// porteiro gives the test box its own list of sites); both go on unshare.
 func TestEachAppHasItsOwnNetwork(t *testing.T) {
 	e := setup(t)
 	d := e.Publish(t)
 	tst := e.StartTest(t)
 	want := "ziv-apps-" + itoa(e.App.ID)
 	for _, c := range e.Eng.Containers {
-		if c.Spec.Network != want {
-			t.Fatalf("%s on network %q, want %q", c.Spec.Name, c.Spec.Network, want)
+		w := want
+		if c.Spec.Name != "" && strings.Contains(c.Spec.Name, "teste") {
+			w = want + "-teste"
+		}
+		if c.Spec.Network != w {
+			t.Fatalf("%s on network %q, want %q", c.Spec.Name, c.Spec.Network, w)
 		}
 	}
 	if d.Status != "live" || tst.Status != "ready" || !e.Eng.HasNetwork(want) {
@@ -893,7 +899,7 @@ func TestEachAppHasItsOwnNetwork(t *testing.T) {
 	if err := e.S.Unshare(context.Background(), e.App.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if e.Eng.HasNetwork(want) {
+	if e.Eng.HasNetwork(want) || e.Eng.HasNetwork(want+"-teste") {
 		t.Fatal("network left behind after unshare")
 	}
 }
@@ -1165,4 +1171,15 @@ func TestCheckTextBeforeSwap(t *testing.T) {
 	if third := e.Publish(t); third.Status != "live" {
 		t.Fatalf("third %s %q", third.Status, third.ErrorMessage)
 	}
+}
+
+// throughPorteiro is a database address as a blocked box gets it: the
+// porteiro's relay (the fake engine's porteiro is 10.0.0.2).
+func throughPorteiro(dbURL string) string {
+	u, err := url.Parse(dbURL)
+	if err != nil {
+		return dbURL
+	}
+	u.Host = "10.0.0.2:5433"
+	return u.String()
 }

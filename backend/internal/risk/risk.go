@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/HenryKropp/app-hub/backend/internal/egress"
 	"github.com/HenryKropp/app-hub/backend/internal/manifest"
 )
 
@@ -50,6 +51,14 @@ func Of(m manifest.Manifest, files map[string][]byte) Set {
 	}
 	s.Keys = sorted(keys)
 	domains := map[string]bool{}
+	for _, site := range m.Sites {
+		if h, ok := egress.Normalize(strings.TrimPrefix(site, "*.")); ok {
+			if strings.HasPrefix(site, "*.") {
+				h = "*." + h
+			}
+			domains[h] = true
+		}
+	}
 	for name, b := range files {
 		if !textExt[strings.ToLower(path.Ext(name))] || len(b) > maxFile {
 			continue
@@ -59,6 +68,9 @@ func Of(m manifest.Manifest, files map[string][]byte) Set {
 			if host != "" && !ignored[host] && !strings.HasPrefix(host, "schemas.") && strings.Contains(host, ".") {
 				domains[host] = true
 			}
+		}
+		for _, h := range librarySitesIn(b) {
+			domains[h] = true
 		}
 		s.Browser = s.Browser || browserRe.Match(b)
 		s.SendsOut = s.SendsOut || sendsRe.Match(b)
@@ -70,7 +82,7 @@ func Of(m manifest.Manifest, files map[string][]byte) Set {
 // Merge: a ficha-only change takes Keys and AlwaysOn from the new ficha and
 // keeps what only the code tells from the previous version.
 func Merge(ficha, prev Set) Set {
-	return Set{Keys: ficha.Keys, Domains: prev.Domains, Browser: prev.Browser, AlwaysOn: ficha.AlwaysOn, SendsOut: prev.SendsOut}
+	return Set{Keys: ficha.Keys, Domains: union(ficha.Domains, prev.Domains), Browser: prev.Browser, AlwaysOn: ficha.AlwaysOn, SendsOut: prev.SendsOut}
 }
 
 // Added lists, in Portuguese, what s has that prev did not. What was removed
@@ -93,6 +105,14 @@ func (s Set) Added(prev Set) []string {
 		out = append(out, "manda coisas para fora")
 	}
 	return out
+}
+
+func union(a, b []string) []string {
+	m := map[string]bool{}
+	for _, x := range append(append([]string{}, a...), b...) {
+		m[x] = true
+	}
+	return sorted(m)
 }
 
 func minus(a, b []string) []string {

@@ -40,6 +40,7 @@ func Diff(a, b Manifest) []Change {
 	add("secrets", "Chaves e senhas", jsonText(a.Secrets), jsonText(b.Secrets), true)
 	add("tags", "Etiquetas", jsonText(a.Tags), jsonText(b.Tags), true)
 	add("depends_on", "Depende de", jsonText(a.DependsOn), jsonText(b.DependsOn), true)
+	add("sites", "Sites", jsonText(a.Sites), jsonText(b.Sites), true)
 	add("build", "Como recompilar", jsonText(a.Build), jsonText(b.Build), true)
 	add("notes", "Observações", jsonText(a.Notes), jsonText(b.Notes), true)
 	add("shared", "Compartilhado", jsonText(a.Shared), jsonText(b.Shared), true)
