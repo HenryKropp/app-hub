@@ -851,7 +851,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "expire runs", err)
 		return
 	}
-	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: appIDs, Before: before, Lim: int32(h.runsPage + 1)})
+	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: appIDs, SkillIds: []int64{}, Before: before, Lim: int32(h.runsPage + 1)})
 	if err != nil {
 		internalError(w, "list runs", err)
 		return
@@ -861,6 +861,9 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		if i == h.runsPage {
 			out.More = true
 			break
+		}
+		if x.Kind != "app" { // skill runs reach the history in a later task
+			continue
 		}
 		out.Items = append(out.Items, runListItemJSON{ID: x.ID, AppID: x.AppID, AppName: x.AppName, Status: x.Status, Origin: x.Origin,
 			OutputFolder: x.OutputFolder, PersonID: x.PersonID, PersonName: x.PersonName, CreatedAt: x.CreatedAt.Time,

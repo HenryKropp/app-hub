@@ -67,15 +67,32 @@ UPDATE runs SET dismissed_at = now()
 WHERE id = $1 AND person_id = $2 AND dismissed_at IS NULL;
 
 -- name: ListRuns :many
-SELECT r.id, r.app_id, a.name AS app_name, r.status, r.output_folder, r.created_at, r.started_at, r.finished_at,
-       r.person_id, p.name AS person_name, r.origin,
-       (SELECT count(*) FROM run_files f WHERE f.run_id = r.id) AS file_count
-FROM runs r
-JOIN apps a ON a.id = r.app_id
-JOIN people p ON p.id = r.person_id
-WHERE (r.person_id = sqlc.arg(person_id) OR r.app_id = ANY(sqlc.arg(app_ids)::bigint[]))
-  AND (sqlc.arg(before)::bigint = 0 OR r.id < sqlc.arg(before)::bigint)
-ORDER BY r.id DESC
+-- App runs and skill runs in one history, newest first (they share runs_id_seq).
+-- Skill rows carry the skill id in app_id and the skill name in app_name.
+SELECT u.id, u.app_id, u.app_name, u.status, u.output_folder, u.created_at, u.started_at, u.finished_at,
+       u.person_id, u.person_name, u.origin, u.file_count, u.kind
+FROM (
+    SELECT r.id, r.app_id, a.name AS app_name, r.status, r.output_folder, r.created_at, r.started_at, r.finished_at,
+           r.person_id, p.name AS person_name, r.origin,
+           (SELECT count(*) FROM run_files f WHERE f.run_id = r.id) AS file_count,
+           'app'::text AS kind
+    FROM runs r
+    JOIN apps a ON a.id = r.app_id
+    JOIN people p ON p.id = r.person_id
+    WHERE (r.person_id = sqlc.arg(person_id) OR r.app_id = ANY(sqlc.arg(app_ids)::bigint[]))
+      AND (sqlc.arg(before)::bigint = 0 OR r.id < sqlc.arg(before)::bigint)
+    UNION ALL
+    SELECT sr.id, sr.skill_id AS app_id, s.name AS app_name, sr.status, sr.folder AS output_folder, sr.created_at, sr.started_at, sr.finished_at,
+           sr.person_id, sp.name AS person_name, 'manual'::text AS origin,
+           (SELECT count(*) FROM skill_run_files f WHERE f.skill_run_id = sr.id) AS file_count,
+           'skill'::text AS kind
+    FROM skill_runs sr
+    JOIN skills s ON s.id = sr.skill_id
+    JOIN people sp ON sp.id = sr.person_id
+    WHERE (sr.person_id = sqlc.arg(person_id) OR sr.skill_id = ANY(sqlc.arg(skill_ids)::bigint[]))
+      AND (sqlc.arg(before)::bigint = 0 OR sr.id < sqlc.arg(before)::bigint)
+) u
+ORDER BY u.id DESC
 LIMIT sqlc.arg(lim);
 
 -- name: GetRunFolder :one

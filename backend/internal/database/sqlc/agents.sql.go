@@ -52,7 +52,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id
+RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id, skill_run_id
 `
 
 func (q *Queries) ClaimJob(ctx context.Context, computerID int64) (AgentJob, error) {
@@ -71,6 +71,7 @@ func (q *Queries) ClaimJob(ctx context.Context, computerID int64) (AgentJob, err
 		&i.DoneAt,
 		&i.KeysDeliveredAt,
 		&i.DraftID,
+		&i.SkillRunID,
 	)
 	return i, err
 }
@@ -182,7 +183,7 @@ func (q *Queries) CreateComputer(ctx context.Context, arg CreateComputerParams) 
 const createJob = `-- name: CreateJob :one
 INSERT INTO agent_jobs (computer_id, run_id, kind, payload)
 VALUES ($1, $2, $3, $4)
-RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id
+RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id, skill_run_id
 `
 
 type CreateJobParams struct {
@@ -213,6 +214,7 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (AgentJob,
 		&i.DoneAt,
 		&i.KeysDeliveredAt,
 		&i.DraftID,
+		&i.SkillRunID,
 	)
 	return i, err
 }
@@ -236,7 +238,7 @@ func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) er
 const createTestJob = `-- name: CreateTestJob :one
 INSERT INTO agent_jobs (computer_id, draft_id, kind, payload)
 VALUES ($1, $2, 'test', $3)
-RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id
+RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id, skill_run_id
 `
 
 type CreateTestJobParams struct {
@@ -261,6 +263,7 @@ func (q *Queries) CreateTestJob(ctx context.Context, arg CreateTestJobParams) (A
 		&i.DoneAt,
 		&i.KeysDeliveredAt,
 		&i.DraftID,
+		&i.SkillRunID,
 	)
 	return i, err
 }
@@ -402,7 +405,7 @@ func (q *Queries) GetComputerStatus(ctx context.Context, id int64) (GetComputerS
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id FROM agent_jobs WHERE id = $1
+SELECT id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id, skill_run_id FROM agent_jobs WHERE id = $1
 `
 
 func (q *Queries) GetJob(ctx context.Context, id int64) (AgentJob, error) {
@@ -421,6 +424,7 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (AgentJob, error) {
 		&i.DoneAt,
 		&i.KeysDeliveredAt,
 		&i.DraftID,
+		&i.SkillRunID,
 	)
 	return i, err
 }
@@ -516,7 +520,7 @@ func (q *Queries) IsComputerConnected(ctx context.Context, id int64) (bool, erro
 }
 
 const latestUpdateJob = `-- name: LatestUpdateJob :one
-SELECT id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id FROM agent_jobs WHERE computer_id = $1 AND kind = 'update' ORDER BY id DESC LIMIT 1
+SELECT id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id, skill_run_id FROM agent_jobs WHERE computer_id = $1 AND kind = 'update' ORDER BY id DESC LIMIT 1
 `
 
 func (q *Queries) LatestUpdateJob(ctx context.Context, computerID int64) (AgentJob, error) {
@@ -535,6 +539,7 @@ func (q *Queries) LatestUpdateJob(ctx context.Context, computerID int64) (AgentJ
 		&i.DoneAt,
 		&i.KeysDeliveredAt,
 		&i.DraftID,
+		&i.SkillRunID,
 	)
 	return i, err
 }

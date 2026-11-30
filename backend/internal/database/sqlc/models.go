@@ -42,6 +42,7 @@ type AgentJob struct {
 	DoneAt          pgtype.Timestamptz `json:"done_at"`
 	KeysDeliveredAt pgtype.Timestamptz `json:"keys_delivered_at"`
 	DraftID         pgtype.Int8        `json:"draft_id"`
+	SkillRunID      pgtype.Int8        `json:"skill_run_id"`
 }
 
 type App struct {
@@ -743,6 +744,44 @@ type SkillGrant struct {
 	SkillID    int64  `json:"skill_id"`
 	PersonID   int64  `json:"person_id"`
 	Permission string `json:"permission"`
+}
+
+type SkillRun struct {
+	ID             int64              `json:"id"`
+	SkillID        int64              `json:"skill_id"`
+	Version        int32              `json:"version"`
+	PersonID       int64              `json:"person_id"`
+	ComputerID     int64              `json:"computer_id"`
+	Folder         string             `json:"folder"`
+	Mode           string             `json:"mode"`
+	Status         string             `json:"status"`
+	Extra          string             `json:"extra"`
+	Request        string             `json:"request"`
+	FinalText      string             `json:"final_text"`
+	TextUnreadable bool               `json:"text_unreadable"`
+	ErrorMessage   string             `json:"error_message"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	StartedAt      pgtype.Timestamptz `json:"started_at"`
+	FinishedAt     pgtype.Timestamptz `json:"finished_at"`
+	DismissedAt    pgtype.Timestamptz `json:"dismissed_at"`
+}
+
+type SkillRunFile struct {
+	ID         int64              `json:"id"`
+	SkillRunID int64              `json:"skill_run_id"`
+	RelPath    string             `json:"rel_path"`
+	Size       int64              `json:"size"`
+	Change     string             `json:"change"`
+	KeptOnPc   bool               `json:"kept_on_pc"`
+	Content    []byte             `json:"content"`
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type SkillRunFolder struct {
+	PersonID  int64              `json:"person_id"`
+	SkillID   int64              `json:"skill_id"`
+	Folder    string             `json:"folder"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type SkillUse struct {

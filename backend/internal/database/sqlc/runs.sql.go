@@ -529,22 +529,38 @@ func (q *Queries) ListRunFolders(ctx context.Context, personID int64) ([]ListRun
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT r.id, r.app_id, a.name AS app_name, r.status, r.output_folder, r.created_at, r.started_at, r.finished_at,
-       r.person_id, p.name AS person_name, r.origin,
-       (SELECT count(*) FROM run_files f WHERE f.run_id = r.id) AS file_count
-FROM runs r
-JOIN apps a ON a.id = r.app_id
-JOIN people p ON p.id = r.person_id
-WHERE (r.person_id = $1 OR r.app_id = ANY($2::bigint[]))
-  AND ($3::bigint = 0 OR r.id < $3::bigint)
-ORDER BY r.id DESC
-LIMIT $4
+SELECT u.id, u.app_id, u.app_name, u.status, u.output_folder, u.created_at, u.started_at, u.finished_at,
+       u.person_id, u.person_name, u.origin, u.file_count, u.kind
+FROM (
+    SELECT r.id, r.app_id, a.name AS app_name, r.status, r.output_folder, r.created_at, r.started_at, r.finished_at,
+           r.person_id, p.name AS person_name, r.origin,
+           (SELECT count(*) FROM run_files f WHERE f.run_id = r.id) AS file_count,
+           'app'::text AS kind
+    FROM runs r
+    JOIN apps a ON a.id = r.app_id
+    JOIN people p ON p.id = r.person_id
+    WHERE (r.person_id = $1 OR r.app_id = ANY($2::bigint[]))
+      AND ($3::bigint = 0 OR r.id < $3::bigint)
+    UNION ALL
+    SELECT sr.id, sr.skill_id AS app_id, s.name AS app_name, sr.status, sr.folder AS output_folder, sr.created_at, sr.started_at, sr.finished_at,
+           sr.person_id, sp.name AS person_name, 'manual'::text AS origin,
+           (SELECT count(*) FROM skill_run_files f WHERE f.skill_run_id = sr.id) AS file_count,
+           'skill'::text AS kind
+    FROM skill_runs sr
+    JOIN skills s ON s.id = sr.skill_id
+    JOIN people sp ON sp.id = sr.person_id
+    WHERE (sr.person_id = $1 OR sr.skill_id = ANY($4::bigint[]))
+      AND ($3::bigint = 0 OR sr.id < $3::bigint)
+) u
+ORDER BY u.id DESC
+LIMIT $5
 `
 
 type ListRunsParams struct {
 	PersonID int64   `json:"person_id"`
 	AppIds   []int64 `json:"app_ids"`
 	Before   int64   `json:"before"`
+	SkillIds []int64 `json:"skill_ids"`
 	Lim      int32   `json:"lim"`
 }
 
@@ -561,13 +577,17 @@ type ListRunsRow struct {
 	PersonName   string             `json:"person_name"`
 	Origin       string             `json:"origin"`
 	FileCount    int64              `json:"file_count"`
+	Kind         string             `json:"kind"`
 }
 
+// App runs and skill runs in one history, newest first (they share runs_id_seq).
+// Skill rows carry the skill id in app_id and the skill name in app_name.
 func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error) {
 	rows, err := q.db.Query(ctx, listRuns,
 		arg.PersonID,
 		arg.AppIds,
 		arg.Before,
+		arg.SkillIds,
 		arg.Lim,
 	)
 	if err != nil {
@@ -590,6 +610,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 			&i.PersonName,
 			&i.Origin,
 			&i.FileCount,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}

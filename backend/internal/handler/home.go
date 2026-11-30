@@ -287,13 +287,16 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "home attention", err)
 		return
 	}
-	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: []int64{}, Lim: homeRunsFetch})
+	rows, err := h.q.ListRuns(r.Context(), sqlc.ListRunsParams{PersonID: me.ID, AppIds: []int64{}, SkillIds: []int64{}, Lim: homeRunsFetch})
 	if err != nil {
 		internalError(w, "home runs", err)
 		return
 	}
 	runs := []runListItemJSON{}
 	for _, x := range rows {
+		if x.Kind != "app" {
+			continue
+		}
 		if _, ok := c.apps[x.AppID]; !ok {
 			continue
 		}
