@@ -163,6 +163,7 @@ func (h *Handler) toolGuardarSkill(ctx context.Context, _ *mcp.CallToolRequest, 
 		return toolFail("Mande os arquivos da skill em arquivos (até 200 KB) ou, para uma skill maior, o número do envio em envio.")
 	}
 	files := []skillpack.File{}
+	var upID int64 // the envio is used up only when the skill is saved
 	if in.Envio != 0 {
 		up, res, msg := h.envioFiles(ctx, in.Envio)
 		if msg != "" {
@@ -181,11 +182,7 @@ func (h *Handler) toolGuardarSkill(ctx context.Context, _ *mcp.CallToolRequest, 
 			}
 			files = append(files, skillpack.File{Path: name, Content: string(body)})
 		}
-		defer func() {
-			if err := h.q.UseMCPUpload(context.WithoutCancel(ctx), up.ID); err != nil {
-				slog.Error("mcp use upload", "err", err)
-			}
-		}()
+		upID = up.ID
 	} else {
 		total := 0
 		for _, f := range in.Arquivos {
@@ -229,6 +226,11 @@ func (h *Handler) toolGuardarSkill(ctx context.Context, _ *mcp.CallToolRequest, 
 				"só se ela confirmar, chame guardar_skill de novo com confirmar_segredos: true. Nunca mostre os valores na conversa.", e.SecretCount))
 		}
 		return toolFail(msg)
+	}
+	if upID != 0 {
+		if err := h.q.UseMCPUpload(context.WithoutCancel(ctx), upID); err != nil {
+			slog.Error("mcp use upload", "err", err)
+		}
 	}
 	link := h.mcpLink("/skills/%d", d.ID)
 	who := "Para abrir para a empresa, peça ao líder da área"

@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -11,7 +14,7 @@ func skillFiles(md string) []map[string]any {
 }
 
 func TestToolGuardarEUsarSkill(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	s := toolSession(t, ana)
 	res, text, out := callTool(t, s, "guardar_skill", map[string]any{"arquivos": skillFiles(skillMD), "etiquetas": []string{"pdf"}})
 	if res.IsError {
@@ -54,7 +57,7 @@ func TestToolGuardarEUsarSkill(t *testing.T) {
 }
 
 func TestToolUsarSkillHiddenFromOutsider(t *testing.T) {
-	_, ana, bia, _ := team(t)
+	_, ana, bia, _ := skillTeam(t)
 	createSkill(t, ana, skillBody(skillMD))
 	s := toolSession(t, bia)
 	res, text, _ := callTool(t, s, "usar_skill", map[string]any{"nome": "PDF em tabela"})
@@ -68,7 +71,7 @@ func TestToolUsarSkillHiddenFromOutsider(t *testing.T) {
 }
 
 func TestToolGuardarSkillTooBigInline(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	s := toolSession(t, ana)
 	big := skillMD + strings.Repeat("x", maxSkillInline)
 	res, text, _ := callTool(t, s, "guardar_skill", map[string]any{"arquivos": []map[string]any{{"caminho": "SKILL.md", "conteudo": big}}})
@@ -78,7 +81,7 @@ func TestToolGuardarSkillTooBigInline(t *testing.T) {
 }
 
 func TestToolGuardarSkillSecrets(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	s := toolSession(t, ana)
 	files := []map[string]any{{"caminho": "SKILL.md", "conteudo": skillMD}, {"caminho": "uso.md", "conteudo": "client('ghp_0123456789abcdefghijklmnopqrstuvwxyz')"}}
 	res, text, _ := callTool(t, s, "guardar_skill", map[string]any{"arquivos": files})
@@ -92,11 +95,42 @@ func TestToolGuardarSkillSecrets(t *testing.T) {
 }
 
 func TestBuscarFindsSkill(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	createSkill(t, ana, skillBody(skillMD))
 	s := toolSession(t, ana)
 	res, text, _ := callTool(t, s, "buscar", map[string]any{"texto": "pdf", "tipo": "skill"})
 	if res.IsError || !strings.Contains(text, "PDF em tabela") {
 		t.Fatalf("buscar: %q", text)
+	}
+}
+
+func TestToolGuardarSkillEnvioRetryAfterSecrets(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	id, endereco, _ := prepararEnvio(t, c)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("minha-skill/SKILL.md")
+	w.Write([]byte(skillMD))
+	w, _ = zw.Create("minha-skill/uso.md")
+	w.Write([]byte("client('ghp_0123456789abcdefghijklmnopqrstuvwxyz')"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := putEnvio(t, securedServer(t, h), endereco, buf.Bytes()); code != http.StatusOK {
+		t.Fatalf("put = %d %+v", code, out)
+	}
+	s := toolSession(t, c)
+	res, text, _ := callTool(t, s, "guardar_skill", map[string]any{"envio": id})
+	if !res.IsError || !strings.Contains(text, "confirmar_segredos") {
+		t.Fatalf("secrets: %v %q", res.IsError, text)
+	}
+	res, text, _ = callTool(t, s, "guardar_skill", map[string]any{"envio": id, "confirmar_segredos": true})
+	if res.IsError {
+		t.Fatalf("confirmed retry: %q", text)
+	}
+	res, _, _ = callTool(t, s, "guardar_skill", map[string]any{"envio": id, "confirmar_segredos": true})
+	if !res.IsError {
+		t.Fatal("envio reused after success")
 	}
 }

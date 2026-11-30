@@ -399,6 +399,16 @@ func (h *Handler) createSkill(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Escolha uma área existente.")
 		return
 	}
+	// A skill starts in an area of the person: another area sees it only
+	// with its leader's OK (ADR 052).
+	if !acc.Member[b.AreaID] && !acc.Leads[b.AreaID] && !acc.Has(access.ManageAreas) {
+		if len(acc.Member) == 0 && len(acc.Leads) == 0 {
+			writeError(w, http.StatusForbidden, "Você ainda não está em nenhuma área. Peça a quem cuida das áreas para incluir você em uma.")
+		} else {
+			writeError(w, http.StatusForbidden, "Você só guarda skills nas suas áreas. Guarde na sua e peça ao líder para mudar de área.")
+		}
+		return
+	}
 	p, ok := h.buildSkillPack(w, r, b.skillInput)
 	if !ok {
 		return
@@ -496,7 +506,16 @@ func (h *Handler) updateSkill(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if b.AreaID != nil && *b.AreaID != s.AreaID {
-			return q.SetSkillArea(ctx, sqlc.SetSkillAreaParams{ID: s.ID, AreaID: *b.AreaID})
+			if err := q.SetSkillArea(ctx, sqlc.SetSkillAreaParams{ID: s.ID, AreaID: *b.AreaID}); err != nil {
+				return err
+			}
+			// The area that sees a restricted skill moves with it.
+			if s.Restricted {
+				if err := q.RemoveSkillViewerArea(ctx, sqlc.RemoveSkillViewerAreaParams{SkillID: s.ID, AreaID: pgInt8(s.AreaID)}); err != nil {
+					return err
+				}
+				return q.AddSkillViewerArea(ctx, sqlc.AddSkillViewerAreaParams{SkillID: s.ID, AreaID: pgInt8(*b.AreaID)})
+			}
 		}
 		return nil
 	})

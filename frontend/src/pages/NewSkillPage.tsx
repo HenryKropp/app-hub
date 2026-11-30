@@ -7,7 +7,7 @@ import { Field, NativeSelect, PageHeader } from "@/components/bits"
 import { readAsBase64 } from "@/components/ArtifactSourceField"
 import { ApiError, api, type Area, type SkillInput } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
-import { canRegister } from "@/lib/permissions"
+import { canRegister, has } from "@/lib/permissions"
 import { parseTags } from "@/lib/tags"
 import { cn } from "@/lib/utils"
 
@@ -29,8 +29,11 @@ export function NewSkillPage() {
   const [secrets, setSecrets] = useState(0)
 
   useEffect(() => {
-    api.areas().then((a) => {
+    api.areas().then((all) => {
+      // A skill starts in one of the person's areas (ADR 052).
+      const a = has(person, "manage_areas") ? all : all.filter((x) => person?.areas.includes(x.id) || person?.leads.includes(x.id))
       setAreas(a)
+      if (a.length === 0) setError("Você ainda não está em nenhuma área. Peça a quem cuida das áreas para incluir você em uma.")
       const mine = a.find((x) => person?.areas.includes(x.id))
       setAreaId((cur) => cur || String((mine ?? a[0])?.id ?? ""))
     }, (e: Error) => setError(e.message))

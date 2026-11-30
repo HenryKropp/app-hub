@@ -611,6 +611,20 @@ func (q *Queries) LockSkill(ctx context.Context, id int64) error {
 	return err
 }
 
+const removeSkillViewerArea = `-- name: RemoveSkillViewerArea :exec
+DELETE FROM skill_viewers WHERE skill_id = $1 AND area_id = $2
+`
+
+type RemoveSkillViewerAreaParams struct {
+	SkillID int64       `json:"skill_id"`
+	AreaID  pgtype.Int8 `json:"area_id"`
+}
+
+func (q *Queries) RemoveSkillViewerArea(ctx context.Context, arg RemoveSkillViewerAreaParams) error {
+	_, err := q.db.Exec(ctx, removeSkillViewerArea, arg.SkillID, arg.AreaID)
+	return err
+}
+
 const setSkillArea = `-- name: SetSkillArea :exec
 UPDATE skills SET area_id = $2, updated_at = now() WHERE id = $1
 `

@@ -116,6 +116,7 @@ Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs
 - [ ] Merge e deploy (com o OK do Henry).
 - [ ] Teste prático do Henry: pelo Claude, "guarda essa skill no Ziv"; ver na aba Skills; em outra conversa, "use a skill … do Ziv"; pedir para abrir e o líder abrir em Aprovações.
 - [ ] Depois do deploy: documento de segurança, seção 9, ganhar a linha "Skills: texto da skill e arquivos de apoio; cada uso anotado" como [Existe hoje].
+- [ ] Próxima rodada: bloco "Quem cuida" (dono, reserva, etiquetas) e acessos na página da skill; trocar o dono; "Recusar" pedido de abrir e contar esses pedidos no número de Aprovações.
 - [ ] Depois: skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin, apagar área com skills.
 
 ## Agente visível: ícone e desinstalar (2026-11-27, ADR 049)

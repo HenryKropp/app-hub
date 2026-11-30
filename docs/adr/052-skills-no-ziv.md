@@ -27,7 +27,7 @@ do PRD. Migração `042_skills.sql`.
   "Pedir para abrir" (`skills.open_request_*`), e o pedido aparece em
   Aprovações na seção "Skills pedindo para abrir". Não usa a tabela de
   pedidos do ADR 046, que só aceita app e artifact.
-- **Guardar:** quem tem o cargo de registrar. Pelo Claude, os arquivos vão
+- **Guardar:** quem tem o cargo de registrar, numa área de que faz parte ou lidera (quem cuida das áreas guarda em qualquer uma). Mudar a skill de área leva junto a área que a vê. Pelo Claude, os arquivos vão
   dentro da chamada até 200 KB; acima disso, `preparar_envio` e curl, como o
   código de apps. Pela tela, `.zip` da pasta ou só o `SKILL.md`.
 - **Pacote** (`internal/skillpack`): `SKILL.md` na raiz com `name` (até 80

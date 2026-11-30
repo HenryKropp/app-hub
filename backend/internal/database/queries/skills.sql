@@ -66,6 +66,9 @@ DELETE FROM skill_viewers WHERE skill_id = $1;
 -- name: AddSkillViewerArea :exec
 INSERT INTO skill_viewers (skill_id, area_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 
+-- name: RemoveSkillViewerArea :exec
+DELETE FROM skill_viewers WHERE skill_id = $1 AND area_id = $2;
+
 -- name: AddSkillViewerPerson :exec
 INSERT INTO skill_viewers (skill_id, person_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 

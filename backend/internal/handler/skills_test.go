@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -30,10 +31,19 @@ func createSkill(t *testing.T, c *client, body map[string]any) skillDetailJSON {
 	return d
 }
 
+// skillTeam is team() with Ana (id 2) in area 1: a skill is stored only in
+// an area of the person (ADR 052).
+func skillTeam(t *testing.T) (admin, ana, bia *client, appID int64) {
+	t.Helper()
+	admin, ana, bia, appID = team(t)
+	exec(t, "INSERT INTO area_members (area_id, person_id) VALUES (1, 2)")
+	return
+}
+
 func skillPath(id int64, rest string) string { return fmt.Sprintf("/api/skills/%d%s", id, rest) }
 
 func TestCreateSkillVisibleToAreaOnly(t *testing.T) {
-	_, ana, bia, _ := team(t)
+	_, ana, bia, _ := skillTeam(t)
 	d := createSkill(t, ana, skillBody(skillMD))
 	if d.Name != "PDF em tabela" || d.Description != "Converte PDF em planilha" || !d.Restricted || d.Current != 1 || !strings.Contains(d.SkillMD, "Passo 1") {
 		t.Fatalf("detail %+v", d)
@@ -64,7 +74,7 @@ func TestCreateSkillVisibleToAreaOnly(t *testing.T) {
 }
 
 func TestSkillNameUniqueIgnoringCase(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	createSkill(t, ana, skillBody(skillMD))
 	var e struct{ Code string }
 	md := strings.Replace(skillMD, "PDF em tabela", "pdf EM tabela", 1)
@@ -74,7 +84,7 @@ func TestSkillNameUniqueIgnoringCase(t *testing.T) {
 }
 
 func TestSkillZipWithTopFolder(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	z := zipOf(t, map[string]string{"pdf/SKILL.md": skillMD, "pdf/modelo.csv": "a,b"})
 	var d skillDetailJSON
 	code := ana.do("POST", "/api/skills", map[string]any{"area_id": 1, "zip_base64": base64.StdEncoding.EncodeToString(z)}, &d)
@@ -84,7 +94,7 @@ func TestSkillZipWithTopFolder(t *testing.T) {
 }
 
 func TestSkillRefusesBinaryAndMissingName(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	var e struct{ Error string }
 	if code := ana.do("POST", "/api/skills", skillBody("sem topo"), &e); code != http.StatusBadRequest || !strings.Contains(e.Error, "name:") {
 		t.Fatalf("no name = %d %q", code, e.Error)
@@ -97,7 +107,7 @@ func TestSkillRefusesBinaryAndMissingName(t *testing.T) {
 }
 
 func TestSkillOwnerCannotWiden(t *testing.T) {
-	admin, ana, bia, _ := team(t)
+	admin, ana, bia, _ := skillTeam(t)
 	d := createSkill(t, ana, skillBody(skillMD))
 	if d.Can.Audience {
 		t.Fatalf("owner has audience: %+v", d.Can)
@@ -122,7 +132,7 @@ func TestSkillOwnerCannotWiden(t *testing.T) {
 }
 
 func TestSkillOpenRequest(t *testing.T) {
-	admin, ana, bia, _ := team(t)
+	admin, ana, bia, _ := skillTeam(t)
 	d := createSkill(t, ana, skillBody(skillMD))
 	var got skillDetailJSON
 	if code := ana.do("POST", skillPath(d.ID, "/open-request"), nil, &got); code != http.StatusOK || got.OpenRequest == nil || got.OpenRequest.ByName != "Ana" {
@@ -144,7 +154,7 @@ func TestSkillOpenRequest(t *testing.T) {
 }
 
 func TestSkillScriptOffChannel(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	exec(t, "UPDATE security_settings SET code_channel = 'mcp'")
 	b := skillBody(skillMD)
 	b["files"] = append(b["files"].([]map[string]any), map[string]any{"path": "scripts/a.py", "content": "print(1)"})
@@ -158,7 +168,7 @@ func TestSkillScriptOffChannel(t *testing.T) {
 }
 
 func TestSkillSecretsConfirm(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	b := skillBody(skillMD)
 	b["files"] = append(b["files"].([]map[string]any), map[string]any{"path": "uso.md", "content": "client('ghp_0123456789abcdefghijklmnopqrstuvwxyz')"})
 	var e struct{ Code string }
@@ -170,7 +180,7 @@ func TestSkillSecretsConfirm(t *testing.T) {
 }
 
 func TestSkillNewVersionRenames(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	d := createSkill(t, ana, skillBody(skillMD))
 	other := createSkill(t, ana, skillBody(strings.Replace(skillMD, "PDF em tabela", "Outra", 1)))
 	var got skillDetailJSON
@@ -190,7 +200,7 @@ func TestSkillNewVersionRenames(t *testing.T) {
 }
 
 func TestSkillUseRecorded(t *testing.T) {
-	_, ana, _, _ := team(t)
+	_, ana, _, _ := skillTeam(t)
 	d := createSkill(t, ana, skillBody(skillMD))
 	for i := 0; i < 2; i++ {
 		if code := ana.do("POST", skillPath(d.ID, "/uses"), nil, nil); code != http.StatusNoContent {
@@ -200,5 +210,36 @@ func TestSkillUseRecorded(t *testing.T) {
 	var list []skillSummaryJSON
 	if ana.do("GET", "/api/skills", nil, &list); len(list) != 1 || list[0].Users30d != 1 {
 		t.Fatalf("%+v", list)
+	}
+}
+
+func TestSkillCreateOnlyInOwnArea(t *testing.T) {
+	_, ana, _, _ := team(t) // Ana in no area
+	var e struct{ Error string }
+	if code := ana.do("POST", "/api/skills", skillBody(skillMD), &e); code != http.StatusForbidden || !strings.Contains(e.Error, "área") {
+		t.Fatalf("no area = %d %+v", code, e)
+	}
+	exec(t, "INSERT INTO area_members (area_id, person_id) VALUES (2, 2)")
+	if code := ana.do("POST", "/api/skills", skillBody(skillMD), nil); code != http.StatusForbidden {
+		t.Fatalf("other area = %d", code)
+	}
+	createSkill(t, ana, skillBody(skillMD, map[string]any{"area_id": 2}))
+}
+
+func TestSkillAreaMoveSwapsViewer(t *testing.T) {
+	admin, ana, bia, _ := skillTeam(t)
+	d := createSkill(t, ana, skillBody(skillMD))
+	exec(t, "INSERT INTO area_members (area_id, person_id) VALUES (2, 3)")
+	if code := admin.do("PUT", skillPath(d.ID, ""), map[string]any{"area_id": 2}, nil); code != http.StatusOK {
+		t.Fatalf("move = %d", code)
+	}
+	// Area 2 (Bia) sees it now; area 1 no longer lists it as viewer.
+	var got skillDetailJSON
+	if code := bia.do("GET", skillPath(d.ID, ""), nil, &got); code != http.StatusOK || got.Area == "" {
+		t.Fatalf("new area member = %d", code)
+	}
+	var n int
+	if err := testPool.QueryRow(context.Background(), `SELECT count(*) FROM skill_viewers WHERE skill_id = $1 AND area_id = 1`, d.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("old area viewer rows %d %v", n, err)
 	}
 }
