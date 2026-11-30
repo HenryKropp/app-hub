@@ -436,6 +436,24 @@ export type ArtifactInput = {
   url?: string; file_name?: string; content_base64?: string; note?: string; confirm_secrets?: boolean
 }
 
+export type SkillSummary = {
+  id: number; name: string; description: string; tags: string[]; area_id: number; area: string; owner_name: string
+  restricted: boolean; version: number; has_script: boolean; users_30d: number; updated_at: string
+}
+export type SkillVersion = {
+  number: number; size: number; file_count: number; has_script: boolean; note: string
+  author_name: string; restored_from: number | null; created_at: string
+}
+export type SkillDetail = SkillSummary & {
+  owner_id: number; backup_id: number | null; backup_name: string; origin: string; can: Can
+  versions: SkillVersion[]; current: number; files: { path: string; size: number }[]; skill_md: string
+  open_request: { by_name: string; at: string } | null; leaders: string[]
+}
+export type SkillFile = { path: string; content: string }
+/** One version of a skill: a zip in base64, or the files themselves (ADR 052). */
+export type SkillInput = { zip_base64?: string; files?: SkillFile[]; note?: string; confirm_secrets?: boolean }
+export type SkillOpenRequest = { id: number; name: string; area: string; requested_by: string; at: string }
+
 export class ApiError extends Error {
   status: number
   body?: unknown
@@ -661,6 +679,18 @@ export const api = {
   setFavorite: (kind: "app" | "artifact", id: number, on: boolean) =>
     request<void>(on ? "PUT" : "DELETE", `/api/favorites/${kind}/${id}`),
   artifacts: () => request<ArtifactSummary[]>("GET", "/api/artifacts"),
+  skills: () => request<SkillSummary[]>("GET", "/api/skills"),
+  skill: (id: number) => request<SkillDetail>("GET", `/api/skills/${id}`),
+  createSkill: (b: SkillInput & { area_id: number; tags: string[] }) => request<SkillDetail>("POST", "/api/skills", b),
+  skillVersion: (id: number, b: SkillInput) => request<SkillDetail>("POST", `/api/skills/${id}/versions`, b),
+  restoreSkill: (id: number, n: number) => request<SkillDetail>("POST", `/api/skills/${id}/versions/${n}/restore`),
+  deleteSkill: (id: number) => request<void>("DELETE", `/api/skills/${id}`),
+  skillFile: (id: number, path: string) => request<SkillFile>("GET", `/api/skills/${id}/files?path=${encodeURIComponent(path)}`),
+  requestSkillOpen: (id: number) => request<SkillDetail>("POST", `/api/skills/${id}/open-request`),
+  cancelSkillOpen: (id: number) => request<SkillDetail>("DELETE", `/api/skills/${id}/open-request`),
+  skillOpenRequests: () => request<SkillOpenRequest[]>("GET", "/api/skills/open-requests"),
+  setSkillAccess: (id: number, b: { restricted: boolean; area_ids: number[]; person_ids: number[] }) =>
+    request<AppAccess>("PUT", `/api/skills/${id}/access`, b),
   artifact: (id: number) => request<ArtifactDetail>("GET", `/api/artifacts/${id}`),
   createArtifact: (b: ArtifactInput) => request<ArtifactDetail>("POST", "/api/artifacts", b),
   // name, summary and tags are always sent (they are replaced); owner_id,

@@ -20,6 +20,7 @@ beforeEach(() => {
   ])
   vi.spyOn(api, "people").mockResolvedValue([])
   vi.spyOn(api, "sites").mockRejectedValue(new ApiError(403, "não"))
+  vi.spyOn(api, "skillOpenRequests").mockResolvedValue([])
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -85,4 +86,23 @@ test("TI sees the company's sites next to the approvals", async () => {
   mount()
   expect(await screen.findByRole("heading", { name: "Sites" })).toBeInTheDocument()
   expect(screen.getByLabelText("Bloquear sites fora da lista")).toBeInTheDocument()
+})
+
+test("the leader opens a skill that asked to open", async () => {
+  vi.spyOn(api, "approvals").mockResolvedValue([])
+  vi.spyOn(api, "skillOpenRequests").mockResolvedValue([{ id: 5, name: "PDF em tabela", area: "Research", requested_by: "Ana", at: new Date().toISOString() }])
+  const set = vi.spyOn(api, "setSkillAccess").mockResolvedValue({} as never)
+  mount()
+  expect(await screen.findByRole("heading", { name: /Skills pedindo para abrir/ })).toBeInTheDocument()
+  expect(screen.getByText(/Ana pediu/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole("button", { name: "Abrir para a empresa" }))
+  await waitFor(() => expect(set).toHaveBeenCalledWith(5, { restricted: false, area_ids: [], person_ids: [] }))
+  expect(await screen.findByText("PDF em tabela agora aparece para a empresa toda.")).toBeInTheDocument()
+})
+
+test("no skill section when nothing asked to open", async () => {
+  vi.spyOn(api, "approvals").mockResolvedValue([])
+  mount()
+  await screen.findByText("Nada esperando sua aprovação.")
+  expect(screen.queryByRole("heading", { name: /Skills pedindo/ })).not.toBeInTheDocument()
 })

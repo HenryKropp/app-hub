@@ -6,6 +6,9 @@ import { ThemeProvider } from "@/lib/theme"
 import { ArtifactsPage } from "@/pages/ArtifactsPage"
 import { NewArtifactPage } from "@/pages/NewArtifactPage"
 import { ArtifactPage } from "@/pages/ArtifactPage"
+import { SkillsPage } from "@/pages/SkillsPage"
+import { NewSkillPage } from "@/pages/NewSkillPage"
+import { SkillPage } from "@/pages/SkillPage"
 import { AppPage } from "@/pages/AppPage"
 import { HomePage } from "@/pages/HomePage"
 import { ArchivedAppsPage } from "@/pages/ArchivedAppsPage"
@@ -83,6 +86,9 @@ function Routed() {
         <Route path="artifacts" element={<ArtifactsPage />} />
         <Route path="artifacts/novo" element={<NewArtifactPage />} />
         <Route path="artifacts/:id" element={<ArtifactPage />} />
+        <Route path="skills" element={<SkillsPage />} />
+        <Route path="skills/nova" element={<NewSkillPage />} />
+        <Route path="skills/:id" element={<SkillPage />} />
         <Route path="equipe" element={<TeamPage />} />
         <Route path="servidor" element={<ServerPage />} />
         <Route path="pessoas" element={<Navigate to="/equipe" replace />} />

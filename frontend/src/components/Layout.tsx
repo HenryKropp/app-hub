@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { BadgeCheck, History, House, LayoutDashboard, LibraryBig, ListChecks, PanelsTopLeft, LogOut, Server, Settings, Users } from "lucide-react"
+import { BadgeCheck, History, House, LayoutDashboard, LibraryBig, ListChecks, PanelsTopLeft, LogOut, Server, Settings, Sparkles, Users } from "lucide-react"
 import { api, workspaceBasePath, type Person } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { canSeeServer, canSeeTeam, has, mayApprove } from "@/lib/permissions"
@@ -24,6 +24,7 @@ const NAV = [
   { to: "/", label: "Home", icon: House, show: (_p: Person) => true },
   { to: "/apps", label: "Apps", icon: LibraryBig, show: (_p: Person) => true },
   { to: "/artifacts", label: "Artifacts", icon: PanelsTopLeft, show: (_p: Person) => true },
+  { to: "/skills", label: "Skills", icon: Sparkles, show: (_p: Person) => true },
   { to: "/execucoes", label: "Minhas execuções", icon: History, show: (_p: Person) => true },
   { to: "/aprovacoes", label: "Aprovações", icon: BadgeCheck, show: (p: Person) => mayApprove(p) },
   { to: "/equipe", label: "Equipe", icon: Users, show: canSeeTeam },
