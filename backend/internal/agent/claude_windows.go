@@ -46,23 +46,18 @@ func (ExecClaude) Launch(ctx context.Context, path, dir string, args []string) (
 	case ".exe":
 		cmd = exec.Command(path, args...)
 	case ".cmd", ".bat":
-		// A .cmd (npm install) only runs through cmd.exe. /s with the whole
-		// line in one pair of quotes keeps each quoted part as it is.
-		if strings.ContainsAny(path, "\"%!\r\n") {
-			return 0, fmt.Errorf("caminho do claude não permitido: %q", path)
-		}
+		// A .cmd (npm install) only runs through cmd.exe; cmdLine quotes
+		// every part and refuses cmd's special characters.
 		comspec := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
 		if os.Getenv("SystemRoot") == "" {
 			comspec = "cmd.exe"
 		}
-		parts := []string{syscall.EscapeArg(path)}
-		for _, a := range args {
-			parts = append(parts, syscall.EscapeArg(a))
+		line, err := cmdLine(comspec, path, args)
+		if err != nil {
+			return 0, err
 		}
 		cmd = exec.Command(comspec)
-		cmd.SysProcAttr = &syscall.SysProcAttr{
-			CmdLine: syscall.EscapeArg(comspec) + ` /d /v:off /s /c "` + strings.Join(parts, " ") + `"`,
-		}
+		cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
 	default:
 		return 0, fmt.Errorf("não sei abrir %q", path)
 	}

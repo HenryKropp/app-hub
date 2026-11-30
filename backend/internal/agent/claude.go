@@ -61,6 +61,61 @@ func checkCmdArgs(args []string) error {
 	return nil
 }
 
+// cmdLine builds the command line that runs a .cmd/.bat Claude Code through
+// cmd.exe: /s with the whole line in one pair of quotes, and every part
+// quoted, so & ^ ( ) in the path stay plain characters.
+func cmdLine(comspec, path string, args []string) (string, error) {
+	if strings.ContainsAny(path, "\"%!\r\n") || strings.HasSuffix(path, `\`) {
+		return "", fmt.Errorf("caminho do claude não permitido: %q", path)
+	}
+	if err := checkCmdArgs(args); err != nil {
+		return "", err
+	}
+	parts := []string{`"` + path + `"`}
+	for _, a := range args {
+		if strings.HasSuffix(a, `\`) {
+			return "", fmt.Errorf("argumento não permitido: %q", a)
+		}
+		parts = append(parts, `"`+a+`"`)
+	}
+	return `"` + comspec + `" /d /v:off /s /c "` + strings.Join(parts, " ") + `"`, nil
+}
+
+// containsHome tells whether folder is the user's home folder or one above
+// it (C:\, C:\Users): Claude Code keeps the person's login, settings and
+// conversations there, and none of that may leave the PC.
+func containsHome(folder, home string) bool {
+	if home == "" {
+		return false
+	}
+	key := func(p string) string {
+		return strings.TrimRight(strings.ToLower(strings.ReplaceAll(filepath.Clean(p), `\`, "/")), "/")
+	}
+	f, h := key(folder), key(home)
+	return f == h || strings.HasPrefix(h, f+"/")
+}
+
+// claudeOwnFile tells whether rel is one of Claude Code's own files (its
+// settings, login or conversations), at any depth. Those are never sent.
+func claudeOwnFile(rel string) bool {
+	for _, part := range strings.Split(strings.ToLower(rel), "/") {
+		if part == ".claude" || part == ".claude.json" {
+			return true
+		}
+	}
+	return false
+}
+
+func withoutClaudeOwn(files []agentproto.FileEntry) []agentproto.FileEntry {
+	out := files[:0]
+	for _, f := range files {
+		if !claudeOwnFile(f.Path) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // newSessionID returns a random UUID v4.
 func newSessionID() string {
 	var b [16]byte
@@ -89,6 +144,9 @@ func claudePrompt(slug string, runID int64, extra bool) string {
 func (r *Runner) RunClaude(ctx context.Context, p agentproto.ClaudePayload, home string, report func(agentproto.Result), upload func(io.Reader) error) agentproto.Result {
 	if msg := checkClaudePayload(p); msg != "" {
 		return failed(msg)
+	}
+	if containsHome(p.Folder, home) {
+		return failed("Escolha uma pasta de trabalho, não a pasta do usuário inteira. Por exemplo, uma pasta dentro de Documentos.")
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -134,7 +192,7 @@ func (r *Runner) RunClaude(ctx context.Context, p agentproto.ClaudePayload, home
 		// The work is done; the files just cannot be listed.
 		slog.Error("snapshot after claude", "run", p.SkillRunID, "err", err)
 	} else {
-		res.Files, res.KeptOnPC = sendSkillFiles(p.Folder, Diff(before, after), upload)
+		res.Files, res.KeptOnPC = sendSkillFiles(p.Folder, withoutClaudeOwn(Diff(before, after)), upload)
 	}
 	res.Request, res.FinalText, res.TextUnreadable = readConversation(home, sessionID)
 	return res

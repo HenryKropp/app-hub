@@ -306,3 +306,73 @@ func TestClientUploadSkillFiles(t *testing.T) {
 		t.Fatal("400 must fail")
 	}
 }
+
+func TestClaudeRefusesHomeAndAbove(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "Users", "p")
+	if err := os.MkdirAll(filepath.Join(home, "Documents", "relatorios"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{home, home + string(filepath.Separator), filepath.Join(root, "Users"), root} {
+		f := &fakeClaude{home: home}
+		res, _ := runClaude(t, f, claudePayload(folder), (&uploads{}).fn(nil))
+		if res.Event != agentproto.EventFailed || f.launched ||
+			res.Error != "Escolha uma pasta de trabalho, não a pasta do usuário inteira. Por exemplo, uma pasta dentro de Documentos." {
+			t.Fatalf("%s: %+v", folder, res)
+		}
+		if _, err := os.Stat(filepath.Join(folder, ".claude")); err == nil {
+			t.Fatalf("%s: wrote the skill", folder)
+		}
+	}
+	f := &fakeClaude{home: home}
+	res, _ := runClaude(t, f, claudePayload(filepath.Join(home, "Documents", "relatorios")), (&uploads{}).fn(nil))
+	if res.Event != agentproto.EventFinished || !f.launched {
+		t.Fatalf("subfolder of home refused: %+v", res)
+	}
+}
+
+func TestContainsHomeWindowsStyle(t *testing.T) {
+	home := `C:\Users\p`
+	for folder, want := range map[string]bool{`C:\`: true, `c:\users`: true, `C:\Users\P\`: true, `C:\Users\p\Documents\rel`: false, `C:\Users\pedro`: false, `D:\`: false} {
+		if got := containsHome(strings.ReplaceAll(folder, `\`, "/"), strings.ReplaceAll(home, `\`, "/")); got != want {
+			t.Errorf("%s: %v", folder, got)
+		}
+	}
+}
+
+func TestClaudeNeverSendsClaudeOwnFiles(t *testing.T) {
+	f := &fakeClaude{home: t.TempDir(), write: map[string]string{
+		"relatorio.xlsx":                   "PK",
+		"sub/.claude.json":                 `{"token":"x"}`,
+		".claude.json":                     `{"token":"x"}`,
+		"x/.claude/foo":                    "conversa",
+		"Users/p/.Claude/projects/a.jsonl": "conversa",
+	}}
+	u := &uploads{}
+	res, _ := runClaude(t, f, claudePayload(t.TempDir()), u.fn(nil))
+	if res.Event != agentproto.EventFinished || len(u.zips) != 1 {
+		t.Fatalf("%+v", res)
+	}
+	if got := zipNames(t, u.zips[0]); len(got) != 1 || got[0] != "relatorio.xlsx" {
+		t.Fatalf("zip %v", got)
+	}
+	if len(res.Files) != 1 || len(res.KeptOnPC) != 0 {
+		t.Fatalf("files %+v kept %+v", res.Files, res.KeptOnPC)
+	}
+}
+
+func TestCmdLineQuotesEverything(t *testing.T) {
+	line, err := cmdLine(`C:\Windows\System32\cmd.exe`, `C:\npm&x^(1)\claude.cmd`, []string{"--session-id", "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4", "Use a skill ziv-relatorio."})
+	want := `"C:\Windows\System32\cmd.exe" /d /v:off /s /c ""C:\npm&x^(1)\claude.cmd" "--session-id" "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4" "Use a skill ziv-relatorio.""`
+	if err != nil || line != want {
+		t.Fatalf("got %s (%v)\nwant %s", line, err, want)
+	}
+	for _, bad := range []string{`C:\a"b\claude.cmd`, `C:\%x%\claude.cmd`, `C:\a!b\claude.cmd`, "C:\\a\nb\\claude.cmd"} {
+		if _, err := cmdLine("cmd.exe", bad, nil); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if _, err := cmdLine("cmd.exe", `C:\claude.cmd`, []string{"a & b"}); err == nil {
+		t.Error("bad arg accepted")
+	}
+}
