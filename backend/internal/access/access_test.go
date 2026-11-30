@@ -333,3 +333,40 @@ func TestDisabledPersonCanNothing(t *testing.T) {
 		t.Fatal("role still counts")
 	}
 }
+
+func TestForSkillRestrictedToArea(t *testing.T) {
+	skill := App{ID: 7, AreaID: 1, OwnerID: 3, Restricted: true}
+	member := person(4)
+	member.ViewerSkills = map[int64]bool{7: true}
+	if c := member.ForSkill(skill); !c.View || c.Edit || c.Audience {
+		t.Fatalf("member: %+v", c)
+	}
+	if c := person(8).ForSkill(skill); c != (Can{}) {
+		t.Fatalf("outsider: %+v", c)
+	}
+	leader := person(5)
+	leader.Leads[1] = true
+	if c := leader.ForSkill(skill); !c.View || !c.Audience {
+		t.Fatalf("leader: %+v", c)
+	}
+	if c := person(3).ForSkill(skill); !c.View || !c.Edit || c.Audience {
+		t.Fatalf("owner: %+v", c)
+	}
+	auditor := person(6)
+	auditor.Perms[SeeAllApps] = true
+	if c := auditor.ForSkill(skill); !c.View {
+		t.Fatalf("see_all_apps: %+v", c)
+	}
+	off := person(4)
+	off.ViewerSkills = map[int64]bool{7: true}
+	off.Disabled = true
+	if c := off.ForSkill(skill); c != (Can{}) {
+		t.Fatalf("disabled: %+v", c)
+	}
+	// An artifact viewer entry with the same id never reveals the skill.
+	art := person(9)
+	art.ViewerArtifacts[7] = true
+	if c := art.ForSkill(skill); c.View {
+		t.Fatalf("artifact viewer leaked: %+v", c)
+	}
+}

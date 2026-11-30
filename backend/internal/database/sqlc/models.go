@@ -45,25 +45,27 @@ type AgentJob struct {
 }
 
 type App struct {
-	ID         int64              `json:"id"`
-	Slug       string             `json:"slug"`
-	Name       string             `json:"name"`
-	Summary    string             `json:"summary"`
-	Kind       string             `json:"kind"`
-	Language   string             `json:"language"`
-	Area       string             `json:"area"`
-	FolderPath string             `json:"folder_path"`
-	OwnerID    int64              `json:"owner_id"`
-	BackupID   pgtype.Int8        `json:"backup_id"`
-	Manifest   []byte             `json:"manifest"`
-	CreatedBy  int64              `json:"created_by"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	AreaID     int64              `json:"area_id"`
-	Restricted bool               `json:"restricted"`
-	ArchivedAt pgtype.Timestamptz `json:"archived_at"`
-	ArchivedBy pgtype.Int8        `json:"archived_by"`
-	InTest     bool               `json:"in_test"`
+	ID            int64              `json:"id"`
+	Slug          string             `json:"slug"`
+	Name          string             `json:"name"`
+	Summary       string             `json:"summary"`
+	Kind          string             `json:"kind"`
+	Language      string             `json:"language"`
+	Area          string             `json:"area"`
+	FolderPath    string             `json:"folder_path"`
+	OwnerID       int64              `json:"owner_id"`
+	BackupID      pgtype.Int8        `json:"backup_id"`
+	Manifest      []byte             `json:"manifest"`
+	CreatedBy     int64              `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	AreaID        int64              `json:"area_id"`
+	Restricted    bool               `json:"restricted"`
+	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
+	ArchivedBy    pgtype.Int8        `json:"archived_by"`
+	InTest        bool               `json:"in_test"`
+	PcSitesNote   string             `json:"pc_sites_note"`
+	PcSitesNoteAt pgtype.Timestamptz `json:"pc_sites_note_at"`
 }
 
 type AppChange struct {
@@ -718,6 +720,60 @@ type SharedUsage struct {
 	At       pgtype.Timestamptz `json:"at"`
 	MemBytes int64              `json:"mem_bytes"`
 	CpuPct   float32            `json:"cpu_pct"`
+}
+
+type Skill struct {
+	ID            int64              `json:"id"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	Tags          []string           `json:"tags"`
+	AreaID        int64              `json:"area_id"`
+	OwnerID       int64              `json:"owner_id"`
+	BackupID      pgtype.Int8        `json:"backup_id"`
+	Restricted    bool               `json:"restricted"`
+	Origin        string             `json:"origin"`
+	OpenRequestBy pgtype.Int8        `json:"open_request_by"`
+	OpenRequestAt pgtype.Timestamptz `json:"open_request_at"`
+	CreatedBy     int64              `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SkillGrant struct {
+	SkillID    int64  `json:"skill_id"`
+	PersonID   int64  `json:"person_id"`
+	Permission string `json:"permission"`
+}
+
+type SkillUse struct {
+	ID        int64              `json:"id"`
+	SkillID   int64              `json:"skill_id"`
+	Version   int32              `json:"version"`
+	PersonID  int64              `json:"person_id"`
+	Channel   string             `json:"channel"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type SkillVersion struct {
+	ID           int64              `json:"id"`
+	SkillID      int64              `json:"skill_id"`
+	Number       int32              `json:"number"`
+	BlobSha256   string             `json:"blob_sha256"`
+	Size         int64              `json:"size"`
+	FileCount    int32              `json:"file_count"`
+	HasScript    bool               `json:"has_script"`
+	Note         string             `json:"note"`
+	RestoredFrom pgtype.Int4        `json:"restored_from"`
+	AuthorID     pgtype.Int8        `json:"author_id"`
+	Channel      string             `json:"channel"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type SkillViewer struct {
+	ID       int64       `json:"id"`
+	SkillID  int64       `json:"skill_id"`
+	AreaID   pgtype.Int8 `json:"area_id"`
+	PersonID pgtype.Int8 `json:"person_id"`
 }
 
 type SsoDomain struct {

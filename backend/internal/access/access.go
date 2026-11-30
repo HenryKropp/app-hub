@@ -49,6 +49,11 @@ type Person struct {
 	ViewerArtifacts map[int64]bool // restricted artifacts that list the person or one of their areas
 	ArtifactGrants  map[int64]map[string]bool
 
+	// Skills: restricted skills that list the person or one of their areas,
+	// and per-skill extra accesses (edit, restore).
+	ViewerSkills map[int64]bool
+	SkillGrants  map[int64]map[string]bool
+
 	// Governança (ADR 046): items never approved yet, and whether the
 	// company asks TI to approve.
 	PendingApps      map[int64]bool
@@ -104,6 +109,19 @@ func (p *Person) For(a App) Can {
 // (which gates the access section) is just Edit or Restore.
 func (p *Person) ForArtifact(a App) Can {
 	c := p.forItem(a, p.ViewerArtifacts[a.ID], p.ArtifactGrants[a.ID], ArtifactGrants, p.PendingArtifacts[a.ID])
+	if !c.View {
+		return c
+	}
+	c.Tech = c.Edit || c.Restore
+	c.Runs = false
+	return c
+}
+
+// ForSkill follows ForArtifact with the skill maps. Skills never wait for
+// approval: a new one is restricted to its own area, and only Audience (area
+// leader or manage_areas) opens it wider.
+func (p *Person) ForSkill(a App) Can {
+	c := p.forItem(a, p.ViewerSkills[a.ID], p.SkillGrants[a.ID], ArtifactGrants, false)
 	if !c.View {
 		return c
 	}

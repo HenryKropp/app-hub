@@ -79,6 +79,7 @@ func (h *Handler) loadAccess(ctx context.Context, me sqlc.Person) (*access.Perso
 	p := &access.Person{ID: me.ID, Perms: map[string]bool{}, Leads: map[int64]bool{}, Member: map[int64]bool{},
 		ViewerApps: map[int64]bool{}, AppGrants: map[int64]map[string]bool{}, AreaGrants: map[int64]map[string]bool{},
 		ViewerArtifacts: map[int64]bool{}, ArtifactGrants: map[int64]map[string]bool{},
+		ViewerSkills: map[int64]bool{}, SkillGrants: map[int64]map[string]bool{},
 		Disabled: me.DisabledAt.Valid}
 	for _, perm := range role.Permissions {
 		p.Perms[perm] = true
@@ -140,6 +141,23 @@ func (h *Handler) loadAccess(ctx context.Context, me sqlc.Person) (*access.Perso
 			p.ArtifactGrants[g.ArtifactID] = map[string]bool{}
 		}
 		p.ArtifactGrants[g.ArtifactID][g.Permission] = true
+	}
+	viewerSkills, err := h.q.ListViewerSkillIDs(ctx, pgtype.Int8{Int64: me.ID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range viewerSkills {
+		p.ViewerSkills[id] = true
+	}
+	skillGrants, err := h.q.ListPersonSkillGrants(ctx, me.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range skillGrants {
+		if p.SkillGrants[g.SkillID] == nil {
+			p.SkillGrants[g.SkillID] = map[string]bool{}
+		}
+		p.SkillGrants[g.SkillID][g.Permission] = true
 	}
 	if err = h.loadPending(ctx, p); err != nil {
 		return nil, err

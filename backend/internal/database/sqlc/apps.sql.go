@@ -25,7 +25,7 @@ func (q *Queries) AppArchived(ctx context.Context, id int64) (bool, error) {
 const archiveApp = `-- name: ArchiveApp :one
 UPDATE apps SET archived_at = now(), archived_by = $2
 WHERE id = $1 AND archived_at IS NULL
-RETURNING id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test
+RETURNING id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test, pc_sites_note, pc_sites_note_at
 `
 
 type ArchiveAppParams struct {
@@ -56,6 +56,8 @@ func (q *Queries) ArchiveApp(ctx context.Context, arg ArchiveAppParams) (App, er
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.InTest,
+		&i.PcSitesNote,
+		&i.PcSitesNoteAt,
 	)
 	return i, err
 }
@@ -70,7 +72,7 @@ func (q *Queries) ClearInTest(ctx context.Context, id int64) error {
 }
 
 const getApp = `-- name: GetApp :one
-SELECT id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test FROM apps WHERE id = $1
+SELECT id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test, pc_sites_note, pc_sites_note_at FROM apps WHERE id = $1
 `
 
 func (q *Queries) GetApp(ctx context.Context, id int64) (App, error) {
@@ -96,12 +98,14 @@ func (q *Queries) GetApp(ctx context.Context, id int64) (App, error) {
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.InTest,
+		&i.PcSitesNote,
+		&i.PcSitesNoteAt,
 	)
 	return i, err
 }
 
 const getAppByFolder = `-- name: GetAppByFolder :one
-SELECT id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test FROM apps WHERE folder_path = $1
+SELECT id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test, pc_sites_note, pc_sites_note_at FROM apps WHERE folder_path = $1
 `
 
 func (q *Queries) GetAppByFolder(ctx context.Context, folderPath string) (App, error) {
@@ -127,6 +131,8 @@ func (q *Queries) GetAppByFolder(ctx context.Context, folderPath string) (App, e
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.InTest,
+		&i.PcSitesNote,
+		&i.PcSitesNoteAt,
 	)
 	return i, err
 }
@@ -413,7 +419,7 @@ func (q *Queries) SlugExists(ctx context.Context, arg SlugExistsParams) (bool, e
 const unarchiveApp = `-- name: UnarchiveApp :one
 UPDATE apps SET archived_at = NULL, archived_by = NULL
 WHERE id = $1 AND archived_at IS NOT NULL
-RETURNING id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test
+RETURNING id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test, pc_sites_note, pc_sites_note_at
 `
 
 func (q *Queries) UnarchiveApp(ctx context.Context, id int64) (App, error) {
@@ -439,6 +445,8 @@ func (q *Queries) UnarchiveApp(ctx context.Context, id int64) (App, error) {
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.InTest,
+		&i.PcSitesNote,
+		&i.PcSitesNoteAt,
 	)
 	return i, err
 }
@@ -457,7 +465,7 @@ ON CONFLICT (folder_path) DO UPDATE SET
     backup_id = EXCLUDED.backup_id,
     manifest = EXCLUDED.manifest,
     updated_at = now()
-RETURNING id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test
+RETURNING id, slug, name, summary, kind, language, area, folder_path, owner_id, backup_id, manifest, created_by, created_at, updated_at, area_id, restricted, archived_at, archived_by, in_test, pc_sites_note, pc_sites_note_at
 `
 
 type UpsertAppParams struct {
@@ -511,6 +519,8 @@ func (q *Queries) UpsertApp(ctx context.Context, arg UpsertAppParams) (App, erro
 		&i.ArchivedAt,
 		&i.ArchivedBy,
 		&i.InTest,
+		&i.PcSitesNote,
+		&i.PcSitesNoteAt,
 	)
 	return i, err
 }
