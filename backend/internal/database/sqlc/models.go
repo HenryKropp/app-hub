@@ -764,6 +764,7 @@ type SkillRun struct {
 	StartedAt      pgtype.Timestamptz `json:"started_at"`
 	FinishedAt     pgtype.Timestamptz `json:"finished_at"`
 	DismissedAt    pgtype.Timestamptz `json:"dismissed_at"`
+	KeptOnPcMore   int32              `json:"kept_on_pc_more"`
 }
 
 type SkillRunFile struct {

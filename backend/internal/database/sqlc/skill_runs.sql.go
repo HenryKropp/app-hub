@@ -91,7 +91,7 @@ func (q *Queries) CreateClaudeJob(ctx context.Context, arg CreateClaudeJobParams
 const createSkillRun = `-- name: CreateSkillRun :one
 INSERT INTO skill_runs (skill_id, version, person_id, computer_id, folder, mode, extra)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, skill_id, version, person_id, computer_id, folder, mode, status, extra, request, final_text, text_unreadable, error_message, created_at, started_at, finished_at, dismissed_at
+RETURNING id, skill_id, version, person_id, computer_id, folder, mode, status, extra, request, final_text, text_unreadable, error_message, created_at, started_at, finished_at, dismissed_at, kept_on_pc_more
 `
 
 type CreateSkillRunParams struct {
@@ -133,6 +133,7 @@ func (q *Queries) CreateSkillRun(ctx context.Context, arg CreateSkillRunParams) 
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.DismissedAt,
+		&i.KeptOnPcMore,
 	)
 	return i, err
 }
@@ -157,9 +158,10 @@ func (q *Queries) ExpireStaleSkillRuns(ctx context.Context) error {
 
 const finishSkillRun = `-- name: FinishSkillRun :exec
 UPDATE skill_runs SET status = $1, request = $2, final_text = $3,
-    text_unreadable = $4, error_message = $5, finished_at = now(),
+    text_unreadable = $4, error_message = $5,
+    kept_on_pc_more = $6, finished_at = now(),
     started_at = COALESCE(started_at, now())
-WHERE id = $6 AND status IN ('waiting', 'running')
+WHERE id = $7 AND status IN ('waiting', 'running')
 `
 
 type FinishSkillRunParams struct {
@@ -168,6 +170,7 @@ type FinishSkillRunParams struct {
 	FinalText      string `json:"final_text"`
 	TextUnreadable bool   `json:"text_unreadable"`
 	ErrorMessage   string `json:"error_message"`
+	KeptOnPcMore   int32  `json:"kept_on_pc_more"`
 	ID             int64  `json:"id"`
 }
 
@@ -178,13 +181,14 @@ func (q *Queries) FinishSkillRun(ctx context.Context, arg FinishSkillRunParams) 
 		arg.FinalText,
 		arg.TextUnreadable,
 		arg.ErrorMessage,
+		arg.KeptOnPcMore,
 		arg.ID,
 	)
 	return err
 }
 
 const getSkillRun = `-- name: GetSkillRun :one
-SELECT r.id, r.skill_id, r.version, r.person_id, r.computer_id, r.folder, r.mode, r.status, r.extra, r.request, r.final_text, r.text_unreadable, r.error_message, r.created_at, r.started_at, r.finished_at, r.dismissed_at, s.name AS skill_name, p.name AS person_name, c.name AS computer_name
+SELECT r.id, r.skill_id, r.version, r.person_id, r.computer_id, r.folder, r.mode, r.status, r.extra, r.request, r.final_text, r.text_unreadable, r.error_message, r.created_at, r.started_at, r.finished_at, r.dismissed_at, r.kept_on_pc_more, s.name AS skill_name, p.name AS person_name, c.name AS computer_name
 FROM skill_runs r
 JOIN skills s ON s.id = r.skill_id
 JOIN people p ON p.id = r.person_id
@@ -210,6 +214,7 @@ type GetSkillRunRow struct {
 	StartedAt      pgtype.Timestamptz `json:"started_at"`
 	FinishedAt     pgtype.Timestamptz `json:"finished_at"`
 	DismissedAt    pgtype.Timestamptz `json:"dismissed_at"`
+	KeptOnPcMore   int32              `json:"kept_on_pc_more"`
 	SkillName      string             `json:"skill_name"`
 	PersonName     string             `json:"person_name"`
 	ComputerName   string             `json:"computer_name"`
@@ -236,6 +241,7 @@ func (q *Queries) GetSkillRun(ctx context.Context, id int64) (GetSkillRunRow, er
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.DismissedAt,
+		&i.KeptOnPcMore,
 		&i.SkillName,
 		&i.PersonName,
 		&i.ComputerName,

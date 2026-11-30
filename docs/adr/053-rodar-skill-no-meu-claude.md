@@ -44,7 +44,16 @@ Migração `043`.
   qualquer pasta acima dela**, e **`.claude` e `.claude.json` nunca
   sobem** (em nenhum nível da pasta). Assim as credenciais e as conversas do
   Claude não vão para o Ziv. A pasta escolhida também não pode se sobrepor a
-  um app ou outra skill rodando nela.
+  um app ou outra skill rodando nela. **Revisão final:** pasta dentro de
+  qualquer `.claude` (ou de `~\.claude` / `CLAUDE_CONFIG_DIR`) é recusada no
+  Ziv, antes de criar a execução, e de novo no Agente.
+- **A skill de outra pessoa não executa nada sem a pessoa aprovar
+  (revisão final, C1):** o cabeçalho do `SKILL.md` é refeito só com `name`
+  (`ziv-<slug>`), `description` e `argument-hint`; `allowed-tools`, `hooks`,
+  `model`, `shell` e o resto caem (no Ziv e de novo no Agente). O corpo
+  fica igual. O Claude abre com `--settings .ziv/settings-<id>.json`
+  contendo `{"disableSkillShellExecution": true}`, que troca os blocos
+  `` !`cmd` `` por um aviso em vez de rodar. Nada em `.ziv` sobe.
 - **Agente compilado com `-H=windowsgui`**: sem isso o Agente vive no
   console e morre quando o Terminal que hospeda a janela do Claude fecha.
 

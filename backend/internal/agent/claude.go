@@ -17,6 +17,7 @@ import (
 
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
 	"github.com/HenryKropp/app-hub/backend/internal/manifest"
+	"github.com/HenryKropp/app-hub/backend/internal/skillpack"
 )
 
 // ClaudeLauncher finds Claude Code and runs it in a new visible console,
@@ -99,11 +100,36 @@ func containsHome(folder, home string) bool {
 	if home == "" {
 		return false
 	}
-	key := func(p string) string {
-		return strings.TrimRight(strings.ToLower(strings.ReplaceAll(filepath.Clean(p), `\`, "/")), "/")
-	}
-	f, h := key(folder), key(home)
+	f, h := pathKey(folder), pathKey(home)
 	return f == h || strings.HasPrefix(h, f+"/")
+}
+
+const claudeFolderRefused = "Escolha uma pasta de trabalho fora da pasta .claude: ali o Claude Code guarda o seu login e as suas conversas."
+
+// inClaudeConfig tells whether folder is inside Claude Code's own folder:
+// any .claude folder on its path, home\.claude or CLAUDE_CONFIG_DIR.
+func inClaudeConfig(folder, home string) bool {
+	if skillpack.InClaudeFolder(filepath.ToSlash(filepath.Clean(folder))) {
+		return true
+	}
+	dirs := []string{os.Getenv("CLAUDE_CONFIG_DIR")}
+	if home != "" {
+		dirs = append(dirs, filepath.Join(home, ".claude"))
+	}
+	f := pathKey(folder)
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		if k := pathKey(d); f == k || strings.HasPrefix(f, k+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func pathKey(p string) string {
+	return strings.TrimRight(strings.ToLower(strings.ReplaceAll(filepath.Clean(p), `\`, "/")), "/")
 }
 
 // claudeOwnFile tells whether rel is one of Claude Code's own files (its
@@ -159,6 +185,9 @@ func (r *Runner) RunClaude(ctx context.Context, p agentproto.ClaudePayload, home
 	if containsHome(p.Folder, home) {
 		return failed("Escolha uma pasta de trabalho, não a pasta do usuário inteira. Por exemplo, uma pasta dentro de Documentos.")
 	}
+	if inClaudeConfig(p.Folder, home) {
+		return failed(claudeFolderRefused)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Skill runs and app runs count their ids apart: a negative key keeps them
@@ -191,7 +220,7 @@ func (r *Runner) RunClaude(ctx context.Context, p agentproto.ClaudePayload, home
 	}
 
 	sessionID := newSessionID()
-	args := []string{"--session-id", sessionID, claudePrompt(p.Slug, p.SkillRunID, p.Extra != "")}
+	args := []string{"--session-id", sessionID, "--settings", settingsArg(p.SkillRunID), claudePrompt(p.Slug, p.SkillRunID, p.Extra != "")}
 	report(agentproto.Result{Event: agentproto.EventStarted})
 	if _, err := r.Claude.Launch(ctx, exe, p.Folder, args); err != nil {
 		slog.Error("launch claude code", "run", p.SkillRunID, "err", err)
@@ -205,13 +234,29 @@ func (r *Runner) RunClaude(ctx context.Context, p agentproto.ClaudePayload, home
 	} else {
 		res.Files, res.KeptOnPC = sendSkillFiles(p.Folder, withoutClaudeOwn(Diff(before, after)), upload)
 	}
+	res.KeptOnPC, res.KeptOnPCMore = agentproto.CapKept(res.KeptOnPC, 0)
 	res.Request, res.FinalText, res.TextUnreadable = readConversation(home, sessionID)
+	res.Request = agentproto.CapText(res.Request, agentproto.MaxSkillRunText)
+	res.FinalText = agentproto.CapText(res.FinalText, agentproto.MaxSkillRunText)
 	return res
 }
 
+// claudeSettings turns off the !`cmd` blocks of skills, so a skill cannot run
+// anything before the person sees it (C1). It goes to .ziv/settings-<id>.json,
+// which, like everything in .ziv, never leaves the PC.
+const claudeSettings = `{"disableSkillShellExecution": true}`
+
+// settingsArg is the settings file relative to the folder Claude Code opens
+// in: no drive or user name, so cmd's special characters never appear in it.
+func settingsArg(runID int64) string {
+	return ".ziv/settings-" + strconv.FormatInt(runID, 10) + ".json"
+}
+
 // writeSkill replaces <folder>/.claude/skills/ziv-<slug>/ with the job's
-// files (other skills are never touched) and writes the extra text, byte for
-// byte, to .ziv/pedido-<id>.txt.
+// files (other skills are never touched), writes Claude Code's settings for
+// the run and the extra text, byte for byte, to .ziv/pedido-<id>.txt.
+// SKILL.md's header is rebuilt here too, whatever the Hub sent, and files
+// under a .claude folder inside the skill are skipped.
 func writeSkill(p agentproto.ClaudePayload) error {
 	dir := filepath.Join(p.Folder, ".claude", "skills", "ziv-"+p.Slug)
 	if err := os.RemoveAll(dir); err != nil {
@@ -224,6 +269,12 @@ func writeSkill(p agentproto.ClaudePayload) error {
 		if !manifest.SafeRelative(rel) {
 			return fmt.Errorf("unsafe path %q", rel)
 		}
+		if skillpack.InClaudeFolder(rel) {
+			continue
+		}
+		if rel == skillpack.SkillFile {
+			content = skillpack.ClaudeSkillMD(content, "ziv-"+p.Slug)
+		}
 		dst := filepath.Join(dir, filepath.FromSlash(strings.ReplaceAll(rel, `\`, "/")))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
@@ -232,12 +283,15 @@ func writeSkill(p agentproto.ClaudePayload) error {
 			return err
 		}
 	}
-	if p.Extra == "" {
-		return nil
-	}
 	zdir := filepath.Join(p.Folder, ".ziv")
 	if err := os.MkdirAll(zdir, 0o755); err != nil {
 		return err
+	}
+	if err := os.WriteFile(filepath.Join(p.Folder, filepath.FromSlash(settingsArg(p.SkillRunID))), []byte(claudeSettings), 0o600); err != nil {
+		return err
+	}
+	if p.Extra == "" {
+		return nil
 	}
 	return os.WriteFile(filepath.Join(zdir, "pedido-"+strconv.FormatInt(p.SkillRunID, 10)+".txt"), []byte(p.Extra), 0o600)
 }

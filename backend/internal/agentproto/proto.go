@@ -5,6 +5,7 @@ package agentproto
 import (
 	"encoding/json"
 	"time"
+	"unicode/utf8"
 
 	"github.com/HenryKropp/app-hub/backend/internal/egress"
 	"github.com/HenryKropp/app-hub/backend/internal/manifest"
@@ -127,7 +128,33 @@ type ClaudePayload struct {
 const (
 	MaxSkillRunBytes = 10 << 20
 	MaxSkillRunFiles = 100
+	// MaxKeptOnPC files are listed one by one; the rest only counted.
+	MaxKeptOnPC = 1000
+	// MaxSkillRunText bytes of Request and of FinalText reach the Hub.
+	MaxSkillRunText = 256 << 10
 )
+
+// CapText cuts s to at most max bytes on a character boundary, ending with
+// "…" when anything was cut.
+func CapText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	const more = "…"
+	cut := max - len(more)
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + more
+}
+
+// CapKept keeps the first MaxKeptOnPC entries and counts the rest.
+func CapKept(kept []FileEntry, more int) ([]FileEntry, int) {
+	if len(kept) <= MaxKeptOnPC {
+		return kept, more
+	}
+	return kept[:MaxKeptOnPC], more + len(kept) - MaxKeptOnPC
+}
 
 // Evidence limits: what the test sends back besides the log.
 const (
@@ -178,6 +205,8 @@ type Result struct {
 	FinalText      string      `json:"final_text,omitempty"`
 	TextUnreadable bool        `json:"text_unreadable,omitempty"`
 	KeptOnPC       []FileEntry `json:"kept_on_pc,omitempty"`
+	// KeptOnPCMore counts the files left on the PC beyond MaxKeptOnPC.
+	KeptOnPCMore int `json:"kept_on_pc_more,omitempty"`
 }
 
 // UpdatePayload asks the agent to replace itself with the Hub's agent binary.

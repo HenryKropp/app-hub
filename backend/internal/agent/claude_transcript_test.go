@@ -85,3 +85,27 @@ func TestFindTranscriptNewestAndConfigDir(t *testing.T) {
 		t.Fatalf("got %q, %v; want %q", got, err, p)
 	}
 }
+
+// I5: one line over the reader's limit (a pasted image) is skipped; the
+// conversation around it is still read.
+func TestTranscriptHugeLineSkipped(t *testing.T) {
+	huge := `{"type":"user","message":{"role":"user","content":[{"type":"image","source":{"data":"` + strings.Repeat("A", 17<<20) + `"}}]}}`
+	in := `{"type":"user","message":{"role":"user","content":"um"}}` + "\n" + huge + "\n" +
+		`{"type":"user","message":{"role":"user","content":"dois"}}` + "\n" +
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"resposta final"}]}}` + "\n"
+	req, final, err := ParseTranscript(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req != "um\n\ndois" || final != "resposta final" {
+		t.Errorf("req=%q final=%q", req, final)
+	}
+}
+
+// A last line with no newline at the end is still read.
+func TestTranscriptLastLineNoNewline(t *testing.T) {
+	in := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"fim"}]}}`
+	if _, final, err := ParseTranscript(strings.NewReader(in)); err != nil || final != "fim" {
+		t.Fatalf("final=%q err=%v", final, err)
+	}
+}

@@ -295,6 +295,8 @@ export type SkillRun = {
   folder: string; mode: string; extra: string; created_at: string; skill_name: string; person_name: string; computer_name: string
   request: string; final_text: string; text_unreadable: boolean; error_message: string
   started_at: string | null; finished_at: string | null; files: SkillRunFile[]
+  /** Files left on the PC beyond those listed in files. */
+  kept_on_pc_more?: number
 }
 /** How often a schedule runs (ADR 024). days: 0 = domingo .. 6 = sábado. */
 export type Frequency = { kind: "minutes" | "hours" | "daily" | "weekdays" | "monthly"; every?: number; at?: string; days?: number[]; day?: number }

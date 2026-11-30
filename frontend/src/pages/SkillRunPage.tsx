@@ -47,19 +47,28 @@ export function SkillRunPage() {
   const id = useParams().id ?? ""
   const [run, setRun] = useState<SkillRun | null>(null)
   const [error, setError] = useState("")
+  const [offline, setOffline] = useState(false)
   const [tries, setTries] = useState(0)
 
   useEffect(() => {
     let stop = false
     let live = true
+    let loaded = false
     const load = () =>
       api.skillRun(id).then(
         (r) => {
           if (stop) return
+          loaded = true
           live = r.status === "waiting" || r.status === "running"
           setRun(r)
+          setOffline(false)
         },
-        (e: Error) => !stop && setError(e.message),
+        (e: Error) => {
+          if (stop) return
+          // A run already on screen stays there; polling keeps trying.
+          if (loaded) setOffline(true)
+          else setError(e.message)
+        },
       )
     void load()
     const t = setInterval(() => { if (live) void load() }, 3000)
@@ -85,6 +94,7 @@ export function SkillRunPage() {
           <Link to={`/skills/${run.skill_id}`} className="hover:underline">{run.skill_name}</Link>
         </h1>
         <p className={cn("mt-2 font-medium", run.status === "error" && "text-destructive", run.status === "done" && "text-ok")}>{SKILL_RUN_STATUS[run.status]}</p>
+        {offline && <p role="status" className="mt-1 text-sm text-muted-foreground">Sem conexão com o Ziv. Tentando de novo…</p>}
         {run.status === "waiting" && <p className="mt-1 text-sm text-muted-foreground">O Claude Code abre assim que o Agente do computador pegar o pedido.</p>}
         {run.status === "error" && run.error_message && <p role="alert" className="mt-2 text-sm text-destructive">{run.error_message}</p>}
         <p className="mt-2 text-sm text-muted-foreground">
@@ -120,6 +130,11 @@ export function SkillRunPage() {
           <h2 className="mb-2.5 font-heading text-base">Arquivos</h2>
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
             {run.files.map((f) => <FileRow key={f.id} run={run} f={f} />)}
+            {(run.kept_on_pc_more ?? 0) > 0 && (
+              <li className="px-4 py-2.5 text-sm text-muted-foreground">
+                e mais {(run.kept_on_pc_more ?? 0).toLocaleString("pt-BR")} arquivos ficaram no PC de {run.person_name}
+              </li>
+            )}
           </ul>
         </section>
       )}

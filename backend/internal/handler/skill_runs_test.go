@@ -507,3 +507,95 @@ func TestSkillRunLateResultIgnored(t *testing.T) {
 		t.Fatalf("job %q", j.Status)
 	}
 }
+
+// I1: if queuing the job fails, nothing of the run is left behind (no
+// waiting run holding the folder, no use counted).
+func TestStartSkillRunAllOrNothing(t *testing.T) {
+	c, _ := newPoolClient(t)
+	setupAdmin(t, c)
+	token := pairComputer(t, c, "PC")
+	c.agent("POST", "/api/agent/hello", token, agentproto.Hello{Name: "PC", Version: agentproto.Version}, nil)
+	skill := createSkill(t, c, skillBody(reportSkillMD))
+	ctx := context.Background()
+	if _, err := testPool.Exec(ctx, `CREATE OR REPLACE FUNCTION test_fail_claude_job() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF NEW.kind = 'claude' THEN RAISE EXCEPTION 'falha de teste'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER test_fail_claude_job BEFORE INSERT ON agent_jobs FOR EACH ROW EXECUTE FUNCTION test_fail_claude_job();`); err != nil {
+		t.Fatal(err)
+	}
+	dropped := false
+	drop := func() {
+		if !dropped {
+			dropped = true
+			_, _ = testPool.Exec(ctx, `DROP TRIGGER IF EXISTS test_fail_claude_job ON agent_jobs; DROP FUNCTION IF EXISTS test_fail_claude_job();`)
+		}
+	}
+	t.Cleanup(drop)
+	body := map[string]any{"folder": `C:\Trabalho`}
+	if code := c.do("POST", skillPath(skill.ID, "/runs"), body, nil); code != http.StatusInternalServerError {
+		t.Fatalf("start with failing job %d", code)
+	}
+	var runs, uses int
+	_ = testPool.QueryRow(ctx, "SELECT count(*) FROM skill_runs").Scan(&runs)
+	_ = testPool.QueryRow(ctx, "SELECT count(*) FROM skill_uses WHERE channel = 'agente'").Scan(&uses)
+	if runs != 0 || uses != 0 {
+		t.Fatalf("left behind: %d runs, %d uses", runs, uses)
+	}
+	drop()
+	if code := c.do("POST", skillPath(skill.ID, "/runs"), body, nil); code != http.StatusCreated {
+		t.Fatalf("folder still busy: %d", code)
+	}
+}
+
+// I2: a folder inside a .claude folder holds Claude Code's login and
+// conversations; the run is refused before it is created.
+func TestStartSkillRunRefusesClaudeFolder(t *testing.T) {
+	c, _ := newPoolClient(t)
+	setupAdmin(t, c)
+	token := pairComputer(t, c, "PC")
+	c.agent("POST", "/api/agent/hello", token, agentproto.Hello{Name: "PC", Version: agentproto.Version}, nil)
+	skill := createSkill(t, c, skillBody(reportSkillMD))
+	for _, folder := range []string{`C:\Users\ana\.claude`, `C:\Users\ana\.Claude\projects`, `D:\x\.claude\`, `D:\x\.CLAUDE\y/z`} {
+		var out map[string]string
+		if code := c.do("POST", skillPath(skill.ID, "/runs"), map[string]any{"folder": folder}, &out); code != http.StatusBadRequest || out["code"] != "no_folder" ||
+			out["error"] != "Escolha uma pasta de trabalho fora da pasta .claude: ali o Claude Code guarda o seu login e as suas conversas." {
+			t.Fatalf("%s: %d %v", folder, code, out)
+		}
+	}
+	var runs int
+	_ = testPool.QueryRow(context.Background(), "SELECT count(*) FROM skill_runs").Scan(&runs)
+	if runs != 0 {
+		t.Fatalf("%d runs created", runs)
+	}
+	if code := c.do("POST", skillPath(skill.ID, "/runs"), map[string]any{"folder": `C:\Users\ana\claude-trabalho`}, nil); code != http.StatusCreated {
+		t.Fatalf("similar name refused: %d", code)
+	}
+}
+
+// I3: an oversized result is cut, never refused: the run closes.
+func TestSkillRunResultCapped(t *testing.T) {
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	run, job, token := takenClaudeJob(t, c)
+	kept := make([]agentproto.FileEntry, agentproto.MaxKeptOnPC+40)
+	for i := range kept {
+		kept[i] = agentproto.FileEntry{Path: "node_modules/f" + itoa(int64(i)), Size: 10, Change: "new"}
+	}
+	big := strings.Repeat("ã", agentproto.MaxSkillRunText)
+	r := agentproto.Result{Event: agentproto.EventFinished, Request: big, FinalText: big, KeptOnPC: kept, KeptOnPCMore: 5}
+	if code := c.agent("POST", "/api/agent/jobs/"+itoa(job)+"/result", token, r, nil); code != http.StatusNoContent {
+		t.Fatalf("result %d", code)
+	}
+	ctx := context.Background()
+	g, err := h.q.GetSkillRun(ctx, run)
+	if err != nil || g.Status != "done" || len(g.Request) > agentproto.MaxSkillRunText || len(g.FinalText) > agentproto.MaxSkillRunText || g.KeptOnPcMore != 45 {
+		t.Fatalf("run status %q request %d final %d more %d (%v)", g.Status, len(g.Request), len(g.FinalText), g.KeptOnPcMore, err)
+	}
+	files, _ := h.q.ListSkillRunFiles(ctx, run)
+	if len(files) != agentproto.MaxKeptOnPC {
+		t.Fatalf("files %d", len(files))
+	}
+	var out skillRunJSON
+	if code := c.do("GET", "/api/skill-runs/"+itoa(run), nil, &out); code != http.StatusOK || out.KeptOnPCMore != 45 {
+		t.Fatalf("json %d more %d", code, out.KeptOnPCMore)
+	}
+}

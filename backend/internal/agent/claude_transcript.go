@@ -93,42 +93,78 @@ func textParts(raw json.RawMessage) []string {
 	return out
 }
 
+// maxTranscriptLine is the longest session line read; a longer one (a
+// pasted image) is skipped, not the whole conversation.
+const maxTranscriptLine = 16 << 20
+
+// readLine returns the next line (with its newline, if any) in buf. A line
+// longer than max is read to its end and returned as skip=true. err is nil,
+// io.EOF after the last line, or a read error.
+func readLine(br *bufio.Reader, buf []byte, max int) (line []byte, skip bool, err error) {
+	buf = buf[:0]
+	for {
+		part, err := br.ReadSlice('\n')
+		if !skip {
+			if len(buf)+len(part) > max {
+				skip, buf = true, buf[:0]
+			} else {
+				buf = append(buf, part...)
+			}
+		}
+		if err != bufio.ErrBufferFull {
+			return buf, skip, err
+		}
+	}
+}
+
 // ParseTranscript reads a Claude Code session file and returns what the
 // person asked (all real user texts, joined by a blank line) and Claude's
 // final answer (text of the last assistant line that has any text).
 func ParseTranscript(r io.Reader) (request string, final string, err error) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	br := bufio.NewReaderSize(r, 64*1024)
 	var reqs []string
-	for sc.Scan() {
-		var l transcriptLine
-		if json.Unmarshal(sc.Bytes(), &l) != nil {
-			continue
+	var buf []byte
+	for {
+		line, skip, rerr := readLine(br, buf, maxTranscriptLine)
+		if rerr != nil && rerr != io.EOF {
+			return "", "", rerr
 		}
-		switch l.Type {
-		case "user":
-			if l.IsMeta || l.IsCompactSummary || l.IsSidechain || len(l.ToolUseResult) > 0 {
-				continue
-			}
-			for _, t := range textParts(l.Message.Content) {
-				if strings.TrimSpace(t) == "" || injected(t) {
-					continue
-				}
-				reqs = append(reqs, t)
-			}
-		case "assistant":
-			if l.IsSidechain {
-				continue
-			}
-			if ts := textParts(l.Message.Content); len(ts) > 0 {
-				if txt := strings.Join(ts, "\n\n"); strings.TrimSpace(txt) != "" {
-					final = txt
-				}
-			}
+		buf = line
+		if !skip {
+			reqs, final = parseLine(line, reqs, final)
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return "", "", err
+		if rerr == io.EOF {
+			break
+		}
 	}
 	return strings.Join(reqs, "\n\n"), final, nil
+}
+
+func parseLine(raw []byte, reqs []string, final string) ([]string, string) {
+	var l transcriptLine
+	if json.Unmarshal(raw, &l) != nil {
+		return reqs, final
+	}
+	switch l.Type {
+	case "user":
+		if l.IsMeta || l.IsCompactSummary || l.IsSidechain || len(l.ToolUseResult) > 0 {
+			return reqs, final
+		}
+		for _, t := range textParts(l.Message.Content) {
+			if strings.TrimSpace(t) == "" || injected(t) {
+				continue
+			}
+			reqs = append(reqs, t)
+		}
+	case "assistant":
+		if l.IsSidechain {
+			return reqs, final
+		}
+		if ts := textParts(l.Message.Content); len(ts) > 0 {
+			if txt := strings.Join(ts, "\n\n"); strings.TrimSpace(txt) != "" {
+				final = txt
+			}
+		}
+	}
+	return reqs, final
 }

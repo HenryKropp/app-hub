@@ -17,7 +17,8 @@ WHERE id = $1 AND status = 'waiting';
 
 -- name: FinishSkillRun :exec
 UPDATE skill_runs SET status = sqlc.arg(status), request = sqlc.arg(request), final_text = sqlc.arg(final_text),
-    text_unreadable = sqlc.arg(text_unreadable), error_message = sqlc.arg(error_message), finished_at = now(),
+    text_unreadable = sqlc.arg(text_unreadable), error_message = sqlc.arg(error_message),
+    kept_on_pc_more = sqlc.arg(kept_on_pc_more), finished_at = now(),
     started_at = COALESCE(started_at, now())
 WHERE id = sqlc.arg(id) AND status IN ('waiting', 'running');
 

@@ -57,3 +57,38 @@ test("polls while waiting for the Agente", async () => {
   expect(get.mock.calls.length).toBeGreaterThan(1)
   vi.useRealTimers()
 })
+
+test("a failed poll keeps the run on screen and keeps trying (I6)", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const running = { ...base, status: "running" as const, final_text: "", finished_at: null }
+  const get = vi.spyOn(api, "skillRun")
+    .mockResolvedValueOnce(running)
+    .mockRejectedValueOnce(new Error("Falha de rede"))
+    .mockResolvedValue(running)
+  mount()
+  expect(await screen.findByText("Rodando no Claude")).toBeInTheDocument()
+  await vi.advanceTimersByTimeAsync(3100)
+  expect(await screen.findByText("Sem conexão com o Ziv. Tentando de novo…")).toBeInTheDocument()
+  expect(screen.getByText("Rodando no Claude")).toBeInTheDocument()
+  expect(screen.queryByText("Falha de rede")).toBeNull()
+  await vi.advanceTimersByTimeAsync(3100)
+  expect(get.mock.calls.length).toBeGreaterThanOrEqual(3)
+  await vi.waitFor(() => expect(screen.queryByText("Sem conexão com o Ziv. Tentando de novo…")).toBeNull())
+  vi.useRealTimers()
+})
+
+test("the first load failing still shows the error with retry", async () => {
+  vi.spyOn(api, "skillRun").mockRejectedValue(new Error("Execução não encontrada."))
+  mount()
+  expect(await screen.findByText("Execução não encontrada.")).toBeInTheDocument()
+})
+
+test("counts the files left on the PC beyond the list (I3)", async () => {
+  vi.spyOn(api, "skillRun").mockResolvedValue({
+    ...base,
+    kept_on_pc_more: 1234,
+    files: [{ id: 2, path: "grande.zip", size: 9e9, change: "new", kept_on_pc: true, deleted_at: null }],
+  })
+  mount()
+  expect(await screen.findByText("e mais 1.234 arquivos ficaram no PC de Renan")).toBeInTheDocument()
+})

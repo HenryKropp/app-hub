@@ -80,6 +80,9 @@ export function SkillRunDialog({ skill, computerName, open, onClose }: { skill: 
           <p className="text-right font-mono text-xs text-muted-foreground">{extra.length}/{MAX_EXTRA}</p>
         </div>
         <p className="text-sm text-muted-foreground">O Claude Code abre numa janela no seu computador. Você vê e aprova cada passo.</p>
+        <p className="text-sm text-muted-foreground">
+          O que você escrever nesta conversa, a resposta final do Claude e os arquivos novos desta pasta vão para o Ziv. Você, quem cuida da skill e o líder da área podem ver. A execução termina quando você fechar a janela.
+        </p>
         {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={submitting}>Cancelar</Button>

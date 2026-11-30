@@ -59,3 +59,13 @@ test("with no remembered folder the button asks to choose one and Rodar waits", 
   expect(await screen.findByText("D:\\Nova")).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Trocar" })).toBeInTheDocument()
 })
+
+test("tells who will see the conversation and the new files (I4)", async () => {
+  vi.spyOn(api, "skillRunFolder").mockResolvedValue({ folder: "C:\\Relatorios" })
+  mount()
+  expect(
+    await screen.findByText(
+      "O que você escrever nesta conversa, a resposta final do Claude e os arquivos novos desta pasta vão para o Ziv. Você, quem cuida da skill e o líder da área podem ver. A execução termina quando você fechar a janela.",
+    ),
+  ).toBeInTheDocument()
+})

@@ -18,6 +18,8 @@ var (
 	ErrUnauthorized = errors.New("agent token rejected")
 	ErrGone         = errors.New("pairing expired or used")
 	ErrNotFound     = errors.New("hub does not know this job")
+	// ErrRejected: the Hub will never take this request as it is (400, 413).
+	ErrRejected = errors.New("hub rejected the request")
 )
 
 // Client talks to the Hub. Every call is started by the agent.
@@ -66,6 +68,8 @@ func (c *Client) send(ctx context.Context, method, path string, body io.Reader, 
 		return resp.StatusCode, ErrGone
 	case resp.StatusCode == http.StatusNotFound:
 		return resp.StatusCode, ErrNotFound
+	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusRequestEntityTooLarge:
+		return resp.StatusCode, fmt.Errorf("%w: %s %s: %d", ErrRejected, method, path, resp.StatusCode)
 	case resp.StatusCode >= 300:
 		return resp.StatusCode, fmt.Errorf("hub %s %s: %d", method, path, resp.StatusCode)
 	}

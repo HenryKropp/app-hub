@@ -4,16 +4,21 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
 )
@@ -26,6 +31,8 @@ type fakeClaude struct {
 	noSession bool
 	write     map[string]string
 	big       []string // files of 4 MB each
+	many      int      // small files to write
+	final     string   // Claude's answer (default: a short one)
 	path, dir string
 	args      []string
 	launched  bool
@@ -49,12 +56,19 @@ func (f *fakeClaude) Launch(ctx context.Context, path, dir string, args []string
 	for _, rel := range f.big {
 		_ = os.WriteFile(filepath.Join(dir, rel), bytes.Repeat([]byte("x"), 4<<20), 0o644)
 	}
+	for i := range f.many {
+		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("n%05d.txt", i)), []byte("x"), 0o644)
+	}
+	final := "Pronto: relatorio.xlsx gravado."
+	if f.final != "" {
+		final = f.final
+	}
 	if !f.noSession && len(args) >= 2 {
 		proj := filepath.Join(f.home, ".claude", "projects", "C--pasta")
 		_ = os.MkdirAll(proj, 0o755)
-		session := `{"type":"user","message":{"role":"user","content":"` + args[2] + `"}}
+		session := `{"type":"user","message":{"role":"user","content":"` + args[len(args)-1] + `"}}
 {"type":"user","message":{"role":"user","content":"faça o relatório de outubro"}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Pronto: relatorio.xlsx gravado."}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` + final + `"}]}}
 `
 		_ = os.WriteFile(filepath.Join(proj, args[1]+".jsonl"), []byte(session), 0o644)
 	}
@@ -113,7 +127,8 @@ func TestClaudeRunsAndCollects(t *testing.T) {
 	if len(events) != 1 || events[0] != agentproto.EventStarted {
 		t.Fatalf("events %v", events)
 	}
-	if len(f.args) != 3 || f.args[0] != "--session-id" || !uuidV4Re.MatchString(f.args[1]) || f.args[2] != "Use a skill ziv-relatorio." {
+	if len(f.args) != 5 || f.args[0] != "--session-id" || !uuidV4Re.MatchString(f.args[1]) ||
+		f.args[2] != "--settings" || f.args[3] != ".ziv/settings-42.json" || f.args[4] != "Use a skill ziv-relatorio." {
 		t.Fatalf("args %q", f.args)
 	}
 	if f.dir != folder || f.path != `C:\Users\p\.local\bin\claude.exe` {
@@ -135,8 +150,59 @@ func TestClaudeRunsAndCollects(t *testing.T) {
 	if err != nil || string(b) != "print(1)" {
 		t.Fatalf("skill file %q %v", b, err)
 	}
-	if _, err := os.Stat(filepath.Join(folder, ".ziv")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("no extra, no .ziv folder: %v", err)
+	if _, err := os.Stat(filepath.Join(folder, ".ziv", "pedido-42.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("no extra, no pedido: %v", err)
+	}
+}
+
+// C1: Claude Code opens with a settings file that turns off the skill's
+// !`cmd` blocks, and that file never leaves the PC.
+func TestClaudeSettingsDisableSkillShell(t *testing.T) {
+	folder := t.TempDir()
+	f := &fakeClaude{home: t.TempDir(), write: map[string]string{"relatorio.xlsx": "PK"}}
+	u := &uploads{}
+	res, _ := runClaude(t, f, claudePayload(folder), u.fn(nil))
+	if res.Event != agentproto.EventFinished {
+		t.Fatalf("result %+v", res)
+	}
+	i := slices.Index(f.args, "--settings")
+	if i < 0 || i+1 >= len(f.args)-1 || f.args[i+1] != ".ziv/settings-42.json" {
+		t.Fatalf("args %q", f.args)
+	}
+	b, err := os.ReadFile(filepath.Join(folder, ".ziv", "settings-42.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set map[string]any
+	if err := json.Unmarshal(b, &set); err != nil || set["disableSkillShellExecution"] != true || len(set) != 1 {
+		t.Fatalf("settings %s %v", b, err)
+	}
+	if err := checkCmdArgs(f.args); err != nil {
+		t.Fatal(err)
+	}
+	if got := zipNames(t, u.zips[0]); len(got) != 1 || got[0] != "relatorio.xlsx" || len(res.KeptOnPC) != 0 {
+		t.Fatalf("zip %v kept %+v", got, res.KeptOnPC)
+	}
+}
+
+// C1, defense in depth: even if the Hub sent them, the header fields that
+// pre-approve tools or run hooks never reach the PC, nor .claude files.
+func TestClaudeCleansSkillHeader(t *testing.T) {
+	folder := t.TempDir()
+	p := claudePayload(folder)
+	p.Files["SKILL.md"] = "---\nname: ziv-relatorio\ndescription: d\nallowed-tools: Bash(*)\nhooks:\n  Stop: []\n---\nFaça."
+	p.Files[".claude/settings.json"] = `{"disableSkillShellExecution":false}`
+	f := &fakeClaude{home: t.TempDir()}
+	if res, _ := runClaude(t, f, p, (&uploads{}).fn(nil)); res.Event != agentproto.EventFinished {
+		t.Fatalf("result %+v", res)
+	}
+	dir := filepath.Join(folder, ".claude", "skills", "ziv-relatorio")
+	b, _ := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	if string(b) != "---\nname: ziv-relatorio\ndescription: d\n---\nFaça." {
+		t.Fatalf("SKILL.md %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("nested .claude written: %v", err)
 	}
 }
 
@@ -157,8 +223,8 @@ func TestClaudeExtraNeverOnCommandLine(t *testing.T) {
 			}
 		}
 	}
-	if want := "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."; f.args[2] != want {
-		t.Fatalf("prompt %q", f.args[2])
+	if want := "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."; f.args[4] != want {
+		t.Fatalf("prompt %q", f.args[4])
 	}
 	b, err := os.ReadFile(filepath.Join(folder, ".ziv", "pedido-42.txt"))
 	if err != nil || string(b) != extra {
@@ -218,6 +284,22 @@ func TestClaudeUploadCeiling(t *testing.T) {
 	}
 }
 
+// I3: a folder with thousands of new files, or a very long conversation,
+// gives a result small enough for the Hub to take.
+func TestClaudeCapsKeptAndText(t *testing.T) {
+	f := &fakeClaude{home: t.TempDir(), many: 1250, final: strings.Repeat("é", agentproto.MaxSkillRunText)}
+	res, _ := runClaude(t, f, claudePayload(t.TempDir()), (&uploads{}).fn(nil))
+	if res.Event != agentproto.EventFinished {
+		t.Fatalf("event %s", res.Event)
+	}
+	if len(res.Files) != 100 || len(res.KeptOnPC) != agentproto.MaxKeptOnPC || res.KeptOnPCMore != 150 {
+		t.Fatalf("files %d kept %d more %d", len(res.Files), len(res.KeptOnPC), res.KeptOnPCMore)
+	}
+	if len(res.FinalText) > agentproto.MaxSkillRunText || !utf8.ValidString(res.FinalText) || !strings.HasSuffix(res.FinalText, "…") {
+		t.Fatalf("final text %d bytes, valid %v", len(res.FinalText), utf8.ValidString(res.FinalText))
+	}
+}
+
 func TestClaudeUploadFailsStillFinishes(t *testing.T) {
 	f := &fakeClaude{home: t.TempDir(), write: map[string]string{"relatorio.xlsx": "PK"}}
 	res, _ := runClaude(t, f, claudePayload(t.TempDir()), (&uploads{}).fn(errors.New("rede caiu")))
@@ -268,7 +350,7 @@ func TestClaudeBadPayload(t *testing.T) {
 }
 
 func TestCmdArgsCheck(t *testing.T) {
-	ok := []string{"--session-id", "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4", "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."}
+	ok := []string{"--session-id", "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4", "--settings", ".ziv/settings-42.json", "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."}
 	if err := checkCmdArgs(ok); err != nil {
 		t.Fatalf("fixed args refused: %v", err)
 	}
@@ -331,6 +413,33 @@ func TestClaudeRefusesHomeAndAbove(t *testing.T) {
 	}
 }
 
+// I2: a folder inside Claude Code's own folder (~/.claude, CLAUDE_CONFIG_DIR,
+// any .claude) would send the login and the conversations.
+func TestClaudeRefusesClaudeFolder(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "Users", "p")
+	cfg := filepath.Join(root, "cfg", "claude")
+	const msg = "Escolha uma pasta de trabalho fora da pasta .claude: ali o Claude Code guarda o seu login e as suas conversas."
+	for _, folder := range []string{
+		filepath.Join(home, ".claude"), filepath.Join(home, ".Claude", "projects"),
+		filepath.Join(root, "D", ".claude", "x"), cfg, filepath.Join(cfg, "projects"),
+	} {
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+		f := &fakeClaude{home: home}
+		r := &Runner{Claude: f, StateDir: t.TempDir()}
+		res := r.RunClaude(context.Background(), claudePayload(folder), home, func(agentproto.Result) {}, (&uploads{}).fn(nil))
+		if res.Event != agentproto.EventFailed || f.launched || res.Error != msg {
+			t.Fatalf("%s: %+v", folder, res)
+		}
+		if _, err := os.Stat(filepath.Join(folder, ".claude", "skills")); err == nil {
+			t.Fatalf("%s: wrote the skill", folder)
+		}
+	}
+}
+
 func TestContainsHomeWindowsStyle(t *testing.T) {
 	home := `C:\Users\p`
 	for folder, want := range map[string]bool{`C:\`: true, `c:\users`: true, `C:\Users\P\`: true, `C:\Users\p\Documents\rel`: false, `C:\Users\pedro`: false, `D:\`: false} {
@@ -378,8 +487,8 @@ func TestCmdLineQuotesEverything(t *testing.T) {
 }
 
 func TestQuotedLineForExe(t *testing.T) {
-	line, err := quotedLine(`C:\Users\Jo Silva\.local\bin\claude.exe`, []string{"--session-id", "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4", "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."})
-	want := `"C:\Users\Jo Silva\.local\bin\claude.exe" "--session-id" "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4" "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."`
+	line, err := quotedLine(`C:\Users\Jo Silva\.local\bin\claude.exe`, []string{"--session-id", "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4", "--settings", ".ziv/settings-42.json", "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."})
+	want := `"C:\Users\Jo Silva\.local\bin\claude.exe" "--session-id" "0b7c2d1e-8f3a-4b5c-9d6e-7f8091a2b3c4" "--settings" ".ziv/settings-42.json" "Use a skill ziv-relatorio. O pedido está no arquivo .ziv/pedido-42.txt."`
 	if err != nil || line != want {
 		t.Fatalf("got %s (%v)", line, err)
 	}
@@ -387,5 +496,44 @@ func TestQuotedLineForExe(t *testing.T) {
 		if _, err := quotedLine(`C:\claude.exe`, args); err == nil {
 			t.Errorf("%q accepted", args)
 		}
+	}
+}
+
+// I3: when the Hub refuses the finished result, the Agente closes the run
+// as failed instead of retrying the same result forever.
+func TestClaudeResultRefusedClosesRun(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	var events []agentproto.Result
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/skill-files") {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		var res agentproto.Result
+		_ = json.NewDecoder(r.Body).Decode(&res)
+		events = append(events, res)
+		if res.Event == agentproto.EventFinished {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	folder := t.TempDir()
+	raw, _ := json.Marshal(claudePayload(folder))
+	a := &Agent{Client: &Client{BaseURL: srv.URL, Token: "t", HTTP: srv.Client()}, RetryBase: 10 * time.Millisecond,
+		Runner: &Runner{Claude: &fakeClaude{home: home}, StateDir: t.TempDir()}}
+	done := make(chan struct{})
+	go func() { a.handle(context.Background(), agentproto.Job{ID: 9, Kind: agentproto.KindClaude, Payload: raw}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("still retrying: %d results", len(events))
+	}
+	if len(events) != 3 || events[0].Event != agentproto.EventStarted || events[1].Event != agentproto.EventFinished || events[2].Event != agentproto.EventFailed {
+		t.Fatalf("events %+v", events)
 	}
 }

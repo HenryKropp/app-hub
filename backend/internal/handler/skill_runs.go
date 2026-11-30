@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -48,6 +49,8 @@ type skillRunJSON struct {
 	StartedAt      *time.Time         `json:"started_at"`
 	FinishedAt     *time.Time         `json:"finished_at"`
 	Files          []skillRunFileJSON `json:"files"`
+	// KeptOnPCMore counts files left on the PC beyond those listed in Files.
+	KeptOnPCMore int32 `json:"kept_on_pc_more"`
 }
 
 type skillRunFileJSON struct {
@@ -124,7 +127,7 @@ func (h *Handler) getSkillRun(w http.ResponseWriter, r *http.Request) {
 	j := skillRunJSON{ID: row.ID, SkillID: row.SkillID, Version: row.Version, Status: row.Status, Folder: row.Folder, Mode: row.Mode,
 		Extra: row.Extra, CreatedAt: row.CreatedAt.Time, SkillName: row.SkillName, PersonName: row.PersonName, ComputerName: row.ComputerName,
 		Request: row.Request, FinalText: row.FinalText, TextUnreadable: row.TextUnreadable, ErrorMessage: row.ErrorMessage,
-		StartedAt: tsPtr(row.StartedAt), FinishedAt: tsPtr(row.FinishedAt), Files: make([]skillRunFileJSON, 0, len(files))}
+		StartedAt: tsPtr(row.StartedAt), FinishedAt: tsPtr(row.FinishedAt), Files: make([]skillRunFileJSON, 0, len(files)), KeptOnPCMore: row.KeptOnPcMore}
 	for _, f := range files {
 		j.Files = append(j.Files, skillRunFileJSON{ID: f.ID, Path: f.RelPath, Size: f.Size, Change: f.Change, KeptOnPC: f.KeptOnPc, DeletedAt: tsPtr(f.DeletedAt)})
 	}
@@ -287,6 +290,10 @@ func (h *Handler) startSkillRun(w http.ResponseWriter, r *http.Request) {
 		writeCoded(w, http.StatusBadRequest, "no_folder", `Informe a pasta completa, começando pela letra do disco (ex.: C:\Users\voce\Documentos).`)
 		return
 	}
+	if skillpack.InClaudeFolder(folder) {
+		writeCoded(w, http.StatusBadRequest, "no_folder", "Escolha uma pasta de trabalho fora da pasta .claude: ali o Claude Code guarda o seu login e as suas conversas.")
+		return
+	}
 	if utf8.RuneCountInString(body.Extra) > maxSkillRunExtra {
 		writeCoded(w, http.StatusBadRequest, "extra_too_long", "O texto para o Claude passou de 4.000 caracteres.")
 		return
@@ -333,13 +340,18 @@ func (h *Handler) launchSkillRun(ctx context.Context, s sqlc.Skill, me sqlc.Pers
 	if slug == "" {
 		slug = "skill-" + strconv.FormatInt(s.ID, 10)
 	}
-	if err := h.q.SetSkillRunFolder(ctx, sqlc.SetSkillRunFolderParams{PersonID: me.ID, SkillID: s.ID, Folder: folder}); err != nil {
-		slog.Error("remember skill folder", "skill", s.ID, "err", err) // the run can still go ahead
-	}
-	if err := h.q.InsertSkillUse(ctx, sqlc.InsertSkillUseParams{SkillID: s.ID, Version: v.Number, PersonID: me.ID, Channel: "agente"}); err != nil {
+	// The use, the run and its job go in together: a run without a job would
+	// stay waiting forever and hold the folder.
+	tx, err := h.membershipTx(ctx)
+	if err != nil {
 		return sqlc.SkillRun{}, nil, err
 	}
-	run, err := h.q.CreateSkillRun(ctx, sqlc.CreateSkillRunParams{SkillID: s.ID, Version: v.Number, PersonID: me.ID, ComputerID: comp.ID,
+	defer tx.Rollback(ctx)
+	qtx := h.q.WithTx(tx)
+	if err := qtx.InsertSkillUse(ctx, sqlc.InsertSkillUseParams{SkillID: s.ID, Version: v.Number, PersonID: me.ID, Channel: "agente"}); err != nil {
+		return sqlc.SkillRun{}, nil, err
+	}
+	run, err := qtx.CreateSkillRun(ctx, sqlc.CreateSkillRunParams{SkillID: s.ID, Version: v.Number, PersonID: me.ID, ComputerID: comp.ID,
 		Folder: folder, Mode: "window", Extra: extra})
 	if err != nil {
 		return sqlc.SkillRun{}, nil, err
@@ -349,8 +361,14 @@ func (h *Handler) launchSkillRun(ctx context.Context, s sqlc.Skill, me sqlc.Pers
 	if err != nil {
 		return sqlc.SkillRun{}, nil, err
 	}
-	if _, err := h.q.CreateClaudeJob(ctx, sqlc.CreateClaudeJobParams{ComputerID: comp.ID, SkillRunID: pgtype.Int8{Int64: run.ID, Valid: true}, Payload: raw}); err != nil {
+	if _, err := qtx.CreateClaudeJob(ctx, sqlc.CreateClaudeJobParams{ComputerID: comp.ID, SkillRunID: pgtype.Int8{Int64: run.ID, Valid: true}, Payload: raw}); err != nil {
 		return sqlc.SkillRun{}, nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return sqlc.SkillRun{}, nil, err
+	}
+	if err := h.q.SetSkillRunFolder(ctx, sqlc.SetSkillRunFolderParams{PersonID: me.ID, SkillID: s.ID, Folder: folder}); err != nil {
+		slog.Error("remember skill folder", "skill", s.ID, "err", err) // the run is already queued
 	}
 	h.keyAudit(ctx, me.ID, "skill_run_start", "POST /api/skills/{id}/runs")
 	return run, nil, nil
@@ -475,11 +493,17 @@ func (h *Handler) onSkillRunResult(ctx context.Context, j sqlc.AgentJob, res age
 	if err != nil {
 		return err
 	}
+	// Same ceilings as the Agente's: an older or misbehaving one gets its
+	// result cut, never refused, so the run always closes.
+	res.Request = agentproto.CapText(res.Request, agentproto.MaxSkillRunText)
+	res.FinalText = agentproto.CapText(res.FinalText, agentproto.MaxSkillRunText)
+	res.KeptOnPC, res.KeptOnPCMore = agentproto.CapKept(res.KeptOnPC, max(res.KeptOnPCMore, 0))
 	jobStatus := "done"
-	fin := sqlc.FinishSkillRunParams{ID: runID, Status: "done", Request: res.Request, FinalText: res.FinalText, TextUnreadable: res.TextUnreadable}
+	fin := sqlc.FinishSkillRunParams{ID: runID, Status: "done", Request: res.Request, FinalText: res.FinalText, TextUnreadable: res.TextUnreadable,
+		KeptOnPcMore: int32(min(res.KeptOnPCMore, math.MaxInt32))}
 	if res.Event == agentproto.EventFailed {
 		jobStatus, fin.Status, fin.ErrorMessage = "failed", "error", res.Error
-		fin.Request, fin.FinalText = "", ""
+		fin.Request, fin.FinalText, fin.KeptOnPcMore = "", "", 0
 	}
 	wasOpen := run.Status == "waiting" || run.Status == "running"
 	if err := h.q.FinishSkillRun(ctx, fin); err != nil {

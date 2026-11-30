@@ -70,7 +70,7 @@ func (a *Agent) Loop(ctx context.Context) error {
 
 // report sends a job result, retrying while the Hub is unreachable (it may be
 // restarting) so that a finished run is not lost.
-func (a *Agent) report(ctx context.Context, id int64, r agentproto.Result) {
+func (a *Agent) report(ctx context.Context, id int64, r agentproto.Result) bool {
 	wait := a.RetryBase
 	if wait <= 0 {
 		wait = time.Second
@@ -78,16 +78,16 @@ func (a *Agent) report(ctx context.Context, id int64, r agentproto.Result) {
 	for {
 		err := a.Client.Result(ctx, id, r)
 		if err == nil {
-			return
+			return true
 		}
-		if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrNotFound) {
+		if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrRejected) {
 			slog.Error("report result: hub refused", "job", id, "err", err)
-			return
+			return false
 		}
 		slog.Warn("report result: retrying", "job", id, "err", err, "in", wait)
 		select {
 		case <-ctx.Done():
-			return
+			return false
 		case <-time.After(wait):
 		}
 		wait = min(wait*2, 30*time.Second)
@@ -159,7 +159,11 @@ func (a *Agent) handle(ctx context.Context, job agentproto.Job) {
 		res := a.Runner.RunClaude(ctx, p, home,
 			func(r agentproto.Result) { a.report(ctx, job.ID, r) },
 			func(r io.Reader) error { return a.Client.UploadSkillFiles(ctx, job.ID, r) })
-		a.report(ctx, job.ID, res)
+		if !a.report(ctx, job.ID, res) && ctx.Err() == nil && res.Event != agentproto.EventFailed {
+			// The Hub did not take the result: close the run as failed rather
+			// than leave it open (and its folder busy).
+			a.report(ctx, job.ID, failed("O Ziv não aceitou o resultado desta execução. Os arquivos ficaram na pasta."))
+		}
 	case agentproto.KindChooseFolder:
 		var p agentproto.ChooseFolderPayload
 		_ = json.Unmarshal(job.Payload, &p)

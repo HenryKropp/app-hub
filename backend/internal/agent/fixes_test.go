@@ -46,6 +46,30 @@ func TestReportGivesUpWhenJobIsUnknown(t *testing.T) {
 	}
 }
 
+// I3: a result the Hub refuses as invalid (400, 413) will never be taken;
+// retrying it forever would keep the run open.
+func TestReportGivesUpWhenHubRefusesResult(t *testing.T) {
+	for _, code := range []int{http.StatusBadRequest, http.StatusRequestEntityTooLarge} {
+		var calls atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.WriteHeader(code)
+		}))
+		a := &Agent{Client: &Client{BaseURL: srv.URL, Token: "t", HTTP: srv.Client()}, RetryBase: 10 * time.Millisecond}
+		done := make(chan bool, 1)
+		go func() { done <- a.report(context.Background(), 1, agentproto.Result{Event: agentproto.EventFinished}) }()
+		select {
+		case ok := <-done:
+			if ok || calls.Load() != 1 {
+				t.Fatalf("%d: ok=%v calls=%d", code, ok, calls.Load())
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%d: still retrying after %d calls", code, calls.Load())
+		}
+		srv.Close()
+	}
+}
+
 // A half-open connection must not freeze the agent.
 func TestClientTimesOutHangingRequest(t *testing.T) {
 	release := make(chan struct{})
