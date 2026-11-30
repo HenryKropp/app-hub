@@ -55,6 +55,39 @@ func (q *Queries) ClearOldSkillRunFiles(ctx context.Context, cutoff pgtype.Times
 	return result.RowsAffected(), nil
 }
 
+const createClaudeJob = `-- name: CreateClaudeJob :one
+INSERT INTO agent_jobs (computer_id, skill_run_id, kind, payload)
+VALUES ($1, $2, 'claude', $3)
+RETURNING id, computer_id, run_id, kind, payload, status, result, created_at, taken_at, done_at, keys_delivered_at, draft_id, skill_run_id
+`
+
+type CreateClaudeJobParams struct {
+	ComputerID int64       `json:"computer_id"`
+	SkillRunID pgtype.Int8 `json:"skill_run_id"`
+	Payload    []byte      `json:"payload"`
+}
+
+func (q *Queries) CreateClaudeJob(ctx context.Context, arg CreateClaudeJobParams) (AgentJob, error) {
+	row := q.db.QueryRow(ctx, createClaudeJob, arg.ComputerID, arg.SkillRunID, arg.Payload)
+	var i AgentJob
+	err := row.Scan(
+		&i.ID,
+		&i.ComputerID,
+		&i.RunID,
+		&i.Kind,
+		&i.Payload,
+		&i.Status,
+		&i.Result,
+		&i.CreatedAt,
+		&i.TakenAt,
+		&i.DoneAt,
+		&i.KeysDeliveredAt,
+		&i.DraftID,
+		&i.SkillRunID,
+	)
+	return i, err
+}
+
 const createSkillRun = `-- name: CreateSkillRun :one
 INSERT INTO skill_runs (skill_id, version, person_id, computer_id, folder, mode, extra)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

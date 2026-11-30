@@ -251,6 +251,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/skills/{id}/versions/{n}/restore", h.restoreSkillVersion)
 	mux.HandleFunc("GET /api/skills/{id}/files", h.skillFile)
 	mux.HandleFunc("POST /api/skills/{id}/uses", h.recordSkillUse)
+	mux.HandleFunc("GET /api/skills/{id}/run-folder", h.getSkillRunFolder)
+	mux.HandleFunc("POST /api/skills/{id}/runs", h.startSkillRun)
 	mux.HandleFunc("POST /api/skills/{id}/open-request", h.requestSkillOpen)
 	mux.HandleFunc("DELETE /api/skills/{id}/open-request", h.cancelSkillOpen)
 	mux.HandleFunc("GET /api/skills/{id}/access", h.getSkillAccess)

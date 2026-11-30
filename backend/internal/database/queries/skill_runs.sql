@@ -82,3 +82,8 @@ WHERE status IN ('waiting', 'running') AND id IN (
 UPDATE skill_run_files SET content = NULL, deleted_at = now()
 WHERE deleted_at IS NULL AND content IS NOT NULL
   AND skill_run_id IN (SELECT id FROM skill_runs WHERE created_at < sqlc.arg(cutoff)::timestamptz);
+
+-- name: CreateClaudeJob :one
+INSERT INTO agent_jobs (computer_id, skill_run_id, kind, payload)
+VALUES ($1, $2, 'claude', $3)
+RETURNING *;
