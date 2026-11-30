@@ -227,16 +227,13 @@ O Henry pediu isto em 2026-09-30 e redesenhou em 2026-11-04. A pessoa usa o Ziv 
 - **Etapa 3: criar apps para o Ziv.** O Claude recebe o formato do manifesto, as regras e exemplos, e entrega o app com o `ziv.yaml` pronto.
 - **Etapa 4: agendar.** Primeiro o Ziv aprende a agendar; depois o Claude ganha agendar, ver agendamentos e cancelar.
 
-### 3.12 Skills do Claude no catálogo (ideia, não decidida)
-Ideia do Henry em 2026-10-26: compartilhar skills do Claude pelo Hub, como se compartilham apps.
-- **O que é uma skill:** uma pasta com um `SKILL.md` (nome e descrição no topo, depois as instruções), às vezes com scripts, modelos ou textos de referência. Não há registro central: o Claude usa as skills que estão no lugar onde ele procura.
-- **No Hub:** mais um tipo no catálogo, ao lado de script e janela, com responsável, ficha, versões, área e permissões. Mais simples que um app: não roda, não prepara ambiente, não gera resultados. Checagem de segredos no texto, como na importação de scripts.
-- **Entrega (o ponto difícil):** pôr a pasta onde o Claude de quem tem acesso procura, e tirar de quem perdeu o acesso. Caminhos possíveis:
-  1. o Agente copia a pasta para `.claude\skills` no Windows (Claude Code), com atualização automática;
-  2. o Hub serve uma loja de plugins do Claude Code, filtrada pelas permissões de cada pessoa;
-  3. claude.ai e Claude Desktop: falta pesquisar se dá para publicar skills da empresa por um sistema de fora ou só por um administrador.
-- **Junto com o MCP (3.11):** a skill ensina o Claude a fazer a tarefa e o Hub roda o app de dentro da conversa.
-- **Por que interessa:** empresas vão acumular dezenas de skills sem dono nem versão, o mesmo problema que o Hub resolve para apps.
+### 3.12 Skills do Claude no Ziv (construído em 2026-11-30, ADR 052)
+Repositório das skills do Claude da empresa, ao lado de apps e artifacts. Desenho: `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`.
+- **O que é uma skill:** uma pasta com `SKILL.md` (nome e descrição no topo, depois as instruções) e, às vezes, arquivos de apoio. Só texto.
+- **Pelo Claude (MCP):** `skills` lista e busca, `usar_skill` entrega as instruções e anota o uso, `arquivo_skill` lê um arquivo de apoio, `guardar_skill` guarda ou manda versão nova ("guarda essa skill no Ziv").
+- **Na tela:** aba Skills (busca, área, "usada por N pessoas em 30 dias", marca "tem script"), página da skill com "Como usar", arquivos e versões, e Adicionar skill (`.zip` ou `SKILL.md`).
+- **Quem vê:** a área de quem guardou, na hora. Abrir para a empresa só pelo líder da área; quem edita pede em "Pedir para abrir" e o pedido aparece em Aprovações.
+- **Depois:** skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin.
 
 ### 3.13 Gestão de gastos com IA (ideia, não decidida)
 Ideia do Henry em 2026-10-26: gerir tokens e créditos de IA pelo Hub. Três níveis, do mais simples ao mais completo:

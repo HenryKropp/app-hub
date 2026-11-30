@@ -104,6 +104,20 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] Página de segurança no site (é código; depois do documento aprovado).
   - [ ] Teste de invasão, ferramenta de conformidade, ISO 27001: decisões de custo do Henry.
 
+## Skills no Ziv (2026-11-30, ADR 052)
+
+Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs/superpowers/plans/2026-11-30-skills-no-ziv.md`, branch `skills-no-ziv`.
+
+- [x] Tabelas (`042_skills.sql`) e regra de acesso: aparece na hora para a área; só o líder abre para fora.
+- [x] Pacote da skill: `SKILL.md` com nome, só texto, teto de 100 arquivos e 10 MB, checagem de senhas, marca "tem script".
+- [x] API `/api/skills…`: guardar, versões, voltar versão, arquivos, uso, pedir para abrir, acessos.
+- [x] Ferramentas do Claude: `skills`, `usar_skill`, `arquivo_skill`, `guardar_skill`; `buscar` acha skills.
+- [x] Telas: aba Skills, página da skill, Adicionar skill, "Skills pedindo para abrir" em Aprovações.
+- [ ] Merge e deploy (com o OK do Henry).
+- [ ] Teste prático do Henry: pelo Claude, "guarda essa skill no Ziv"; ver na aba Skills; em outra conversa, "use a skill … do Ziv"; pedir para abrir e o líder abrir em Aprovações.
+- [ ] Depois do deploy: documento de segurança, seção 9, ganhar a linha "Skills: texto da skill e arquivos de apoio; cada uso anotado" como [Existe hoje].
+- [ ] Depois: skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin, apagar área com skills.
+
 ## Agente visível: ícone e desinstalar (2026-11-27, ADR 049)
 
 - [x] Ícone perto do relógio (verde/cinza) com menu: estado, Abrir o Ziv, Conectar de novo, Sair, Desinstalar.
