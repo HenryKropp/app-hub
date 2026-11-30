@@ -126,6 +126,13 @@ func TestStartSkillRunRefusals(t *testing.T) {
 	}
 	// Another skill run in the same folder.
 	try(ok, http.StatusConflict, "folder_busy")
+	try(map[string]any{"folder": `C:\trabalho`}, http.StatusConflict, "folder_busy")
+	try(map[string]any{"folder": `c:\TRABALHO\sub`}, http.StatusConflict, "folder_busy")
+	try(map[string]any{"folder": `C:\`}, http.StatusConflict, "folder_busy")
+	// An app run is refused in a folder a skill run holds.
+	if msg, err := h.folderInUse(context.Background(), computerID(t, "PC"), `C:\Trabalho\app`, false); err != nil || msg == "" {
+		t.Fatalf("app run in skill folder: %q %v", msg, err)
+	}
 
 	// An app run in the folder blocks too.
 	ctx := context.Background()

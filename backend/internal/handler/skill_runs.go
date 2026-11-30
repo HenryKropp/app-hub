@@ -116,13 +116,6 @@ func (h *Handler) launchSkillRun(ctx context.Context, s sqlc.Skill, me sqlc.Pers
 	} else if msg != "" {
 		return sqlc.SkillRun{}, refuse(409, "folder_busy", busy), nil
 	}
-	taken, err := h.q.SkillFolderBusy(ctx, sqlc.SkillFolderBusyParams{ComputerID: comp.ID, Folder: folder})
-	if err != nil {
-		return sqlc.SkillRun{}, nil, err
-	}
-	if taken {
-		return sqlc.SkillRun{}, refuse(409, "folder_busy", busy), nil
-	}
 	v, pack, err := h.skillPack(ctx, s.ID, 0)
 	if err != nil {
 		return sqlc.SkillRun{}, nil, err

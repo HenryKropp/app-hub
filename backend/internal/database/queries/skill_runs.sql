@@ -51,11 +51,10 @@ SELECT folder FROM skill_run_folders WHERE person_id = $1 AND skill_id = $2;
 INSERT INTO skill_run_folders (person_id, skill_id, folder) VALUES ($1, $2, $3)
 ON CONFLICT (person_id, skill_id) DO UPDATE SET folder = EXCLUDED.folder, updated_at = now();
 
--- name: SkillFolderBusy :one
-SELECT EXISTS (
-    SELECT 1 FROM skill_runs
-    WHERE computer_id = $1 AND folder = $2 AND status IN ('waiting', 'running')
-) AS busy;
+-- name: ListLiveSkillRunFolders :many
+SELECT r.folder, s.name AS skill_name FROM skill_runs r
+JOIN skills s ON s.id = r.skill_id
+WHERE r.computer_id = $1 AND r.status IN ('waiting', 'running');
 
 -- name: ExpireStaleSkillRuns :exec
 UPDATE skill_runs SET status = 'interrupted', finished_at = now(),

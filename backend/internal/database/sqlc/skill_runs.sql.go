@@ -306,6 +306,37 @@ func (q *Queries) InterruptTakenSkillRuns(ctx context.Context, computerID int64)
 	return err
 }
 
+const listLiveSkillRunFolders = `-- name: ListLiveSkillRunFolders :many
+SELECT r.folder, s.name AS skill_name FROM skill_runs r
+JOIN skills s ON s.id = r.skill_id
+WHERE r.computer_id = $1 AND r.status IN ('waiting', 'running')
+`
+
+type ListLiveSkillRunFoldersRow struct {
+	Folder    string `json:"folder"`
+	SkillName string `json:"skill_name"`
+}
+
+func (q *Queries) ListLiveSkillRunFolders(ctx context.Context, computerID int64) ([]ListLiveSkillRunFoldersRow, error) {
+	rows, err := q.db.Query(ctx, listLiveSkillRunFolders, computerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveSkillRunFoldersRow
+	for rows.Next() {
+		var i ListLiveSkillRunFoldersRow
+		if err := rows.Scan(&i.Folder, &i.SkillName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSkillRunFiles = `-- name: ListSkillRunFiles :many
 SELECT id, skill_run_id, rel_path, size, change, kept_on_pc, deleted_at
 FROM skill_run_files WHERE skill_run_id = $1 ORDER BY rel_path
@@ -424,25 +455,6 @@ type SetSkillRunFolderParams struct {
 func (q *Queries) SetSkillRunFolder(ctx context.Context, arg SetSkillRunFolderParams) error {
 	_, err := q.db.Exec(ctx, setSkillRunFolder, arg.PersonID, arg.SkillID, arg.Folder)
 	return err
-}
-
-const skillFolderBusy = `-- name: SkillFolderBusy :one
-SELECT EXISTS (
-    SELECT 1 FROM skill_runs
-    WHERE computer_id = $1 AND folder = $2 AND status IN ('waiting', 'running')
-) AS busy
-`
-
-type SkillFolderBusyParams struct {
-	ComputerID int64  `json:"computer_id"`
-	Folder     string `json:"folder"`
-}
-
-func (q *Queries) SkillFolderBusy(ctx context.Context, arg SkillFolderBusyParams) (bool, error) {
-	row := q.db.QueryRow(ctx, skillFolderBusy, arg.ComputerID, arg.Folder)
-	var busy bool
-	err := row.Scan(&busy)
-	return busy, err
 }
 
 const startSkillRun = `-- name: StartSkillRun :exec

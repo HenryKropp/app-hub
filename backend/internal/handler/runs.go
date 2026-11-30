@@ -61,6 +61,16 @@ func (h *Handler) folderInUse(ctx context.Context, computerID int64, folder stri
 		}
 		return "Essa pasta já está sendo usada pelo " + other.AppName + ", que está aberto agora. Escolha outra pasta ou espere ele fechar.", nil
 	}
+	// A skill waiting or open in Claude holds its folder the same way.
+	skills, err := h.q.ListLiveSkillRunFolders(ctx, computerID)
+	if err != nil {
+		return "", err
+	}
+	for _, other := range skills {
+		if agentproto.FoldersOverlap(folder, other.Folder) {
+			return "Essa pasta já está sendo usada pela skill " + other.SkillName + ", que está aberta no Claude agora. Escolha outra pasta ou espere ela fechar.", nil
+		}
+	}
 	return "", nil
 }
 
