@@ -117,7 +117,7 @@ func main() {
 		Client: client, Name: name, StateDir: dir, Open: openBrowser, Status: status,
 		Reconnect: reconnect, Retry: 5 * time.Second,
 		Run: func(ctx context.Context) error {
-			runner := &agent.Runner{Launcher: agent.ExecLauncher{}, StateDir: dir, OpenURL: openBrowser}
+			runner := &agent.Runner{Launcher: agent.ExecLauncher{}, Claude: agent.ExecClaude{}, StateDir: dir, OpenURL: openBrowser}
 			a := &agent.Agent{
 				Client: client, StateDir: dir, Name: name, ChooseFolder: chooseFolder, Runner: runner,
 				Updater: &agent.Updater{Client: client, Runner: runner, StateDir: dir, CurrentExe: exe, PublicKey: updateKey,

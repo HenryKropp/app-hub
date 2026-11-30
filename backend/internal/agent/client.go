@@ -171,3 +171,13 @@ func (c *Client) UploadEvidence(ctx context.Context, jobID int64, body io.Reader
 	}
 	return err
 }
+
+// UploadSkillFiles sends a skill run's new or changed files as a zip,
+// before its result.
+func (c *Client) UploadSkillFiles(ctx context.Context, jobID int64, body io.Reader) error {
+	code, err := c.send(ctx, "POST", "/api/agent/jobs/"+strconv.FormatInt(jobID, 10)+"/skill-files", body, "application/zip", nil)
+	if err == nil && code >= 300 {
+		err = fmt.Errorf("skill files: status %d", code)
+	}
+	return err
+}

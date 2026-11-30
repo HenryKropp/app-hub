@@ -43,13 +43,15 @@ func (ExecLauncher) Launch(ctx context.Context, exe, dir string, env []string) (
 // use separate folders.
 type Runner struct {
 	Launcher Launcher
+	// Claude opens Claude Code for skill runs; nil means it is not installed.
+	Claude   ClaudeLauncher
 	StateDir string
 	// OpenURL opens a page in the browser (a screen app, once it answers).
 	OpenURL func(url string) error
-	mu       sync.Mutex
-	open     map[int64]*openRun
-	held     bool          // updating: no new run may start
-	idle     chan struct{} // closed when the last open run ends
+	mu      sync.Mutex
+	open    map[int64]*openRun
+	held    bool          // updating: no new run may start
+	idle    chan struct{} // closed when the last open run ends
 }
 
 // openRun is a run in progress, so a stop job can reach it.

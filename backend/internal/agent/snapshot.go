@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/HenryKropp/app-hub/backend/internal/agentproto"
@@ -20,24 +21,30 @@ type entry struct {
 type Snapshot map[string]entry
 
 // TakeSnapshot lists every file under root, except the relative paths in skip.
+// A skip that names a folder leaves out everything inside it (matched without
+// case, as Windows does).
 func TakeSnapshot(root string, skip ...string) (Snapshot, error) {
-	skipSet := map[string]bool{}
+	skipSet, skipDir := map[string]bool{}, map[string]bool{}
 	for _, s := range skip {
 		skipSet[s] = true
+		skipDir[strings.ToLower(s)] = true
 	}
 	snap := Snapshot{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
 		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if p != root && skipDir[strings.ToLower(rel)] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if skipSet[rel] {
 			return nil
 		}

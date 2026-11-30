@@ -144,6 +144,22 @@ func (a *Agent) handle(ctx context.Context, job agentproto.Job) {
 			_ = pr.Close()
 		}
 		a.report(ctx, job.ID, res)
+	case agentproto.KindClaude:
+		var p agentproto.ClaudePayload
+		if err := json.Unmarshal(job.Payload, &p); err != nil {
+			a.report(ctx, job.ID, failed("Pedido inválido."))
+			return
+		}
+		// RunClaude checks the payload (run id, slug, absolute folder, mode,
+		// file paths) before it writes anything.
+		home, err := os.UserHomeDir()
+		if err != nil {
+			slog.Warn("user home", "err", err)
+		}
+		res := a.Runner.RunClaude(ctx, p, home,
+			func(r agentproto.Result) { a.report(ctx, job.ID, r) },
+			func(r io.Reader) error { return a.Client.UploadSkillFiles(ctx, job.ID, r) })
+		a.report(ctx, job.ID, res)
 	case agentproto.KindChooseFolder:
 		var p agentproto.ChooseFolderPayload
 		_ = json.Unmarshal(job.Payload, &p)
