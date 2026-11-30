@@ -21,6 +21,12 @@ func TestMain(m *testing.M) {
 	if pool == nil {
 		os.Exit(0) // sem banco: os testes deste pacote não rodam
 	}
+	// The tests expect the sites switch on (new company). The test database
+	// lives across runs, and migration 041 turns the switch off where apps
+	// already exist, so start from a known state.
+	if _, err := pool.Exec(context.Background(), `UPDATE security_settings SET egress_block = TRUE, egress_test_new_sites = 'wait'`); err != nil {
+		panic(err)
+	}
 	os.Exit(m.Run())
 }
 

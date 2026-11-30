@@ -12,7 +12,7 @@ fique anotado. O Henry aprovou o desenho em 2026-11-29
 (`docs/superpowers/specs/2026-11-29-apps-acessando-fora-design.md`); este
 ADR registra as decisões. O número 049 já é do Agente visível (Fase 1) e o
 050 fica livre para a outra frente em andamento; esta frente usa o 051.
-Migração: `040_egress.sql` (a Fase 1 vai até a 039).
+Migração: `041_egress.sql` (a Fase 1 vai até a 040; renumerada ao juntar, 2026-11-30).
 
 ## Decision
 - **Três situações por site e app.** *Proibido* (o host ou um domínio
@@ -91,7 +91,7 @@ Migração: `040_egress.sql` (a Fase 1 vai até a 039).
 - Com a trava desligada, um porteiro quebrado não derruba apps: eles sobem
   direto, sem anotação, até o porteiro voltar. Com ela ligada, falha
   fechada.
-- O Agente precisa de versão nova (`agentproto.Version`) para anotar; os
+- O Agente precisa de versão nova (0.6.0, ao juntar no `main` em 2026-11-30) para anotar; os
   antigos continuam funcionando sem anotar.
 - Nada disso foi testado com Podman de verdade: a lista está em
   `docs/superpowers/specs/2026-11-29-apps-acessando-fora-vm.md`.

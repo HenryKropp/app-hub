@@ -11,7 +11,7 @@ import (
 )
 
 // Version is the agent version this Hub expects.
-const Version = "0.5.2"
+const Version = "0.6.0"
 
 // Job kinds.
 const (

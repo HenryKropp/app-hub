@@ -9,8 +9,8 @@ import (
 	"github.com/HenryKropp/app-hub/backend/internal/database"
 )
 
-// runEgressMigration applies every migration before 040 in a scratch
-// schema, lets setup fill it, then applies 040. The transaction is undone.
+// runEgressMigration applies every migration before 041 in a scratch
+// schema, lets setup fill it, then applies 041. The transaction is undone.
 func runEgressMigration(t *testing.T, schema, setup string) (block bool, domains []string) {
 	t.Helper()
 	ctx := context.Background()
@@ -26,29 +26,29 @@ func runEgressMigration(t *testing.T, schema, setup string) (block bool, domains
 	if err != nil {
 		t.Fatal(err)
 	}
-	var m040 string
+	var m041 string
 	for _, n := range names {
-		if strings.HasSuffix(n, "040_egress.sql") {
-			m040 = sqls[n]
+		if strings.HasSuffix(n, "041_egress.sql") {
+			m041 = sqls[n]
 			continue
 		}
-		if strings.Compare(n[strings.LastIndex(n, "/")+1:], "040") > 0 {
-			continue // later migrations run after 040
+		if strings.Compare(n[strings.LastIndex(n, "/")+1:], "041") > 0 {
+			continue // later migrations run after 041
 		}
 		if _, err := tx.Exec(ctx, sqls[n]); err != nil {
 			t.Fatalf("%s: %v", n, err)
 		}
 	}
-	if m040 == "" {
-		t.Fatal("040_egress.sql not found")
+	if m041 == "" {
+		t.Fatal("041_egress.sql not found")
 	}
 	if setup != "" {
 		if _, err := tx.Exec(ctx, setup); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := tx.Exec(ctx, m040); err != nil {
-		t.Fatalf("040: %v", err)
+	if _, err := tx.Exec(ctx, m041); err != nil {
+		t.Fatalf("041: %v", err)
 	}
 	if err := tx.QueryRow(ctx, `SELECT egress_block FROM security_settings`).Scan(&block); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func runEgressMigration(t *testing.T, schema, setup string) (block bool, domains
 }
 
 func TestEgressMigrationExistingCompany(t *testing.T) {
-	block, domains := runEgressMigration(t, "scratch_040a", `
+	block, domains := runEgressMigration(t, "scratch_041a", `
 		INSERT INTO people (name, email, password_hash, role_id) VALUES ('Ada', 'ada@x.com', '', (SELECT id FROM roles WHERE key = 'admin'));
 		INSERT INTO apps (slug, name, kind, folder_path, owner_id, manifest, created_by, area_id)
 			VALUES ('a', 'A', 'reference', '/a', 1, '{}', 1, (SELECT id FROM areas LIMIT 1));
@@ -77,7 +77,7 @@ func TestEgressMigrationExistingCompany(t *testing.T) {
 }
 
 func TestEgressMigrationNewCompany(t *testing.T) {
-	block, _ := runEgressMigration(t, "scratch_040b", "")
+	block, _ := runEgressMigration(t, "scratch_041b", "")
 	if !block {
 		t.Fatal("new company must start with the block on")
 	}

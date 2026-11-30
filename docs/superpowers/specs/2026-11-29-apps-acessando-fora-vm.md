@@ -7,7 +7,7 @@ depende dele só foi testado por comparação de argumentos.
 ## Antes do deploy
 
 1. Juntar o branch com os da Fase 0 e da Fase 1 (a migração desta frente é a
-   `040_egress.sql`; a Fase 1 vai até a 039).
+   `041_egress.sql`; a Fase 1 vai até a 040).
 2. Subir a versão do Agente (`agentproto.Version`, hoje 0.4.0) no passo de
    junção: sem isso os PCs não pegam o Agente que anota os sites.
 3. Fazer cópia do banco (o timer da Fase 0, ou manual).
@@ -102,4 +102,4 @@ depende dele só foi testado por comparação de argumentos.
 - Porteiro quebrado com a trava desligada não derruba apps: eles sobem
   direto e só deixam de ser anotados.
 - Voltar o deploy: `git checkout` da versão anterior e `bash scripts/deploy-gcp.sh`.
-  A migração 040 só acrescenta tabelas e colunas; a versão anterior ignora.
+  A migração 041 só acrescenta tabelas e colunas; a versão anterior ignora.

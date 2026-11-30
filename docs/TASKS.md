@@ -63,7 +63,7 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] `--read-only` nas caixas: não testado (sem Podman nesta máquina); testar com os apps no ar antes de ligar.
   - [ ] Bibliotecas do site: sobra 1 falha alta (`undici`, via jsdom e o CLI do shadcn, que não vão para o navegador). Corrigir com versão maior do jsdom e passando o `shadcn` para `devDependencies`.
   - [ ] Testes que falham só no Windows (Podman falso, links simbólicos, tempo esgotado em 3 testes da Equipe): conferir no GitHub, que roda em Linux.
-- [ ] Fase 1: quem entra. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase1-design.md`, plano `docs/superpowers/plans/2026-11-29-seguranca-fase1.md`, ADR 050, branch `seguranca-fase1` (2026-11-29). Código pronto e testado; **falta o merge e o deploy, só com o "pode" do Henry**.
+- [ ] Fase 1: quem entra. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase1-design.md`, plano `docs/superpowers/plans/2026-11-29-seguranca-fase1.md`, ADR 050, branch `seguranca-fase1` (2026-11-29). Juntada ao `main` em 2026-11-30 com as Fases 2 e 4 (testes completos passando); **falta o deploy, só com o "pode" do Henry**.
   - [x] Entrar com Microsoft ou Google (um cadastro da Ziv em cada; PKCE, state e nonce); a empresa liga o domínio dela, sem prova por DNS (quem liga primeiro fica com ele); domínios pessoais recusados.
   - [x] "Exigir" a conta da empresa: senha, esqueci e número deixam de valer para o domínio e as sessões com senha caem; quem gerencia pessoas e quem é de fora do domínio continuam com senha.
   - [x] Pessoa nova com o @ da empresa entra por convite (cargo e áreas já escolhidos) ou por pedido de entrada; identidade amarrada no primeiro login, com "soltar" pelo administrador.
@@ -75,10 +75,10 @@ Cada fase ganha o próprio desenho antes de construir.
   - [ ] Henry: registrar o app na Microsoft (Entra) e no Google Cloud e pôr as 4 chaves no `ziv.env` (passo a passo em `docs/INFRASTRUCTURE.md`). O Google só sai do modo de teste com domínio verificado.
   - [ ] Deploy, com o "pode" do Henry.
   - [ ] Risco aceito (ADR 050): Resend configurada mas fora do ar trava a entrada por navegador novo, inclusive de administradores. Se acontecer, o Henry tira `RESEND_API_KEY` do `ziv.env` e reinicia (o número deixa de ser pedido).
-  - [ ] 3 testes de `TeamPage.test.tsx` já falham na `main`: o `henry` de exemplo tem 10 permissões e a lista agora tem 13, então o seletor de cargo não aparece. Atualizar o exemplo.
+  - [x] 3 testes de `TeamPage.test.tsx` falhavam: o `henry` de exemplo tinha 10 permissões e a lista tem 13. O exemplo agora usa a lista inteira (`PERMISSIONS`), corrigido em 2026-11-30.
   - [ ] Para depois: criar empresa nova estando logado só com Microsoft/Google (hoje pede a senha atual; a saída é o cadastro na entrada principal); app autenticador (TOTP), SAML e SCIM só se um cliente pedir.
 - [ ] Fase 2: dados que saem (sites liberados por app com bloqueio, o que vai para a IA e painel de uso, LGPD).
-  - [x] Apps acessando fora: desenho `docs/superpowers/specs/2026-11-29-apps-acessando-fora-design.md`, ADR 051, branch `seguranca-fase2-saida` (2026-11-29). **Construída e testada, sem deploy.**
+  - [x] Apps acessando fora: desenho `docs/superpowers/specs/2026-11-29-apps-acessando-fora-design.md`, ADR 051, branch `seguranca-fase2-saida` (2026-11-29). **Construída, testada e juntada ao `main` (2026-11-30), sem deploy.**
     - [x] Ficha declara `sites`; risco junta código, ficha e bibliotecas conhecidas; aprovação humana libera os sites da versão.
     - [x] Lista de sites proibidos da empresa; versão com site proibido é recusada por qualquer caminho (`site_proibido`).
     - [x] Trava "Bloquear sites fora da lista": desligada nas empresas que já usam o Ziv, ligada nas novas; ligar reinicia as caixas.
@@ -86,12 +86,12 @@ Cada fase ganha o próprio desenho antes de construir.
     - [x] Teste de versão em rede própria; a TI escolhe se site novo espera ou passa anotado.
     - [x] Agente anota os sites no PC e barra os proibidos; encadeia no proxy da empresa; PAC não anota.
     - [x] Telas: "Sites que este app usa", Admin → Sites, sites no pedido de aprovação.
-    - [ ] Juntar com Fase 0 e Fase 1 e subir `agentproto.Version` (hoje 0.4.0).
+    - [x] Juntada com Fase 0 e Fase 1 (2026-11-30); migração renumerada para `041_egress.sql` (a Fase 1 usa a 040); Agente sobe para 0.6.0.
     - [ ] Com o "pode" do Henry: deploy e lista da VM e dos PCs (`docs/superpowers/specs/2026-11-29-apps-acessando-fora-vm.md`), inclusive PC atrás de proxy de empresa.
   - [ ] O que vai para a IA e painel de uso.
   - [ ] LGPD.
 - [ ] Fase 3: onde os dados moram (servidor no Brasil → híbrido na nuvem do cliente → Ziv inteiro no cliente).
-- [ ] Fase 4: prova para a TI. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase4-design.md`, branch `seguranca-fase4` (2026-11-29). Só documentos, em `docs/seguranca/`, conferidos contra o código do `main` (6aaf336).
+- [ ] Fase 4: prova para a TI. Desenho `docs/superpowers/specs/2026-11-29-seguranca-fase4-design.md`, branch `seguranca-fase4` (2026-11-29), juntada ao `main` em 2026-11-30. Só documentos, em `docs/seguranca/`, conferidos contra o código do `main` (6aaf336).
   - [x] Documento de segurança (formas de instalação, caminho dos dados, criptografia, cofre, Agente, o que vai para a IA), com as marcas "existe hoje", "em construção" e "planejado".
   - [x] DPA com as cláusulas-padrão da ANPD (Res. 19/2024) e anexo para o setor financeiro (art. 17 da Res. CMN 4.893/2021). **Rascunhos, para advogado.**
   - [x] Lista de suboperadores (Google Cloud e Resend, EUA). IA: o Ziv não contrata; é do cliente (Henry, 2026-11-29).
@@ -99,6 +99,7 @@ Cada fase ganha o próprio desenho antes de construir.
   - [x] Plano de incidentes (aviso ao cliente em até 48 h) e políticas de segurança, acessos, desenvolvimento seguro e retenção.
   - [x] Decisões do Henry (2026-11-29): sem empresa aberta ainda; ele é o encarregado, com `privacidade@` no domínio próprio; histórico de execuções enquanto durar o contrato, registros 5 anos, cópias 30 dias, fim do contrato 30 + 60 dias.
   - [ ] Henry: advogado, empresa, domínio e e-mail `privacidade@`, ato do encarregado e substituto, regra de 30 dias no bucket, registro de incidentes, confirmações do questionário (`docs/seguranca/PENDENCIAS.md`).
+  - [ ] Depois do deploy das Fases 1 e 2: passar o que elas trazem de "em construção" para "existe hoje" no documento de segurança e no questionário.
   - [ ] Página de segurança no site (é código; depois do documento aprovado).
   - [ ] Teste de invasão, ferramenta de conformidade, ISO 27001: decisões de custo do Henry.
 
