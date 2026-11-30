@@ -11,7 +11,7 @@ import (
 )
 
 // Version is the agent version this Hub expects.
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 // Job kinds.
 const (
@@ -22,6 +22,8 @@ const (
 	KindStop         = "stop"
 	// KindTest runs a draft in test mode (0.4.0+).
 	KindTest = "test"
+	// KindClaude opens Claude Code on the person's PC with a skill (0.7.0+).
+	KindClaude = "claude"
 )
 
 // Result events.
@@ -110,6 +112,23 @@ type TestPayload struct {
 	ForbiddenSites []string          `json:"forbidden_sites,omitempty"`
 }
 
+// ClaudePayload opens Claude Code in Folder with the skill copied to
+// .claude/skills/ziv-<Slug>/. Files maps relative path to text.
+type ClaudePayload struct {
+	SkillRunID int64             `json:"skill_run_id"`
+	Slug       string            `json:"slug"`
+	Files      map[string]string `json:"files"`
+	Folder     string            `json:"folder"`
+	Extra      string            `json:"extra,omitempty"`
+	Mode       string            `json:"mode,omitempty"`
+}
+
+// Skill run limits: what one run uploads back.
+const (
+	MaxSkillRunBytes = 10 << 20
+	MaxSkillRunFiles = 100
+)
+
 // Evidence limits: what the test sends back besides the log.
 const (
 	MaxEvidenceBytes = 20 << 20
@@ -153,6 +172,12 @@ type Result struct {
 	Sites []egress.Entry `json:"sites,omitempty"`
 	// SitesNote says why sites were not noted on this PC.
 	SitesNote string `json:"sites_note,omitempty"`
+	// Skill runs (0.7.0+): what was asked, Claude's last answer, whether the
+	// conversation could not be read, and files left on the PC (over the ceiling).
+	Request        string      `json:"request,omitempty"`
+	FinalText      string      `json:"final_text,omitempty"`
+	TextUnreadable bool        `json:"text_unreadable,omitempty"`
+	KeptOnPC       []FileEntry `json:"kept_on_pc,omitempty"`
 }
 
 // UpdatePayload asks the agent to replace itself with the Hub's agent binary.
