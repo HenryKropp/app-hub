@@ -119,6 +119,14 @@ Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs
 - [ ] Próxima rodada: bloco "Quem cuida" (dono, reserva, etiquetas) e acessos na página da skill; trocar o dono; "Recusar" pedido de abrir e contar esses pedidos no número de Aprovações.
 - [ ] Depois: skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin, apagar área com skills.
 
+## Ziv chama o Claude: rodar skill no meu Claude (decidido 2026-11-30, próxima sessão)
+
+Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: dou play no Ziv e já roda no meu Claude Code". Começar pelo desenho (brainstorming), depois plano.
+
+- Decidido: as duas formas num desenho só. **▶ "Rodar no meu Claude"** na página da skill: o Agente abre o Claude Code numa **janela** no PC com o pedido "use a skill X do Ziv" (a pessoa vê e aprova as ações, como sempre). **Agendar skill**: o mesmo, **sem janela**, no horário marcado, com o resultado em Minhas execuções. Construir primeiro o ▶.
+- Sinais das entrevistas: Renan (rotina diária no Claude: Power BI → relatório no WhatsApp); Matheus (padronizar prompts); Fernando (nem todo o administrativo tem licença de Claude: o resultado tem que chegar a quem não tem).
+- A resolver no desenho: o que o Claude sem janela pode fazer sozinho (regra da empresa); PC precisa estar ligado; Claude Code instalado e logado; claude.ai só abrindo com o pedido escrito (confirmar se aceita); o servidor do Ziv continua sem chamar IA.
+
 ## Agente visível: ícone e desinstalar (2026-11-27, ADR 049)
 
 - [x] Ícone perto do relógio (verde/cinza) com menu: estado, Abrir o Ziv, Conectar de novo, Sair, Desinstalar.
