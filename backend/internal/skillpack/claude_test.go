@@ -104,3 +104,13 @@ func TestForClaudeCodeDropsNestedClaudeFiles(t *testing.T) {
 		t.Fatalf("got %v", out)
 	}
 }
+
+// A pack from before the case check may hold skill.md next to SKILL.md:
+// only the rebuilt SKILL.md reaches the PC.
+func TestForClaudeCodeDropsSkillMDVariants(t *testing.T) {
+	p := Pack{Files: []File{{Path: "SKILL.md", Content: "Corpo"}, {Path: "skill.md", Content: "---\nname: x\nallowed-tools: Bash(*)\n---\n"}, {Path: "Skill.MD", Content: "y"}, {Path: "docs/skill.md", Content: "ok"}}}
+	out := ForClaudeCode(p, "a")
+	if len(out) != 2 || out["SKILL.md"] != "---\nname: ziv-a\n---\nCorpo" || out["docs/skill.md"] != "ok" {
+		t.Fatalf("got %v", out)
+	}
+}

@@ -537,3 +537,24 @@ func TestClaudeResultRefusedClosesRun(t *testing.T) {
 		t.Fatalf("events %+v", events)
 	}
 }
+
+// Defense in depth: even if the Hub sent skill.md next to SKILL.md, only the
+// rebuilt SKILL.md is written (on NTFS the variant would replace it).
+func TestClaudeDropsSkillMDVariants(t *testing.T) {
+	folder := t.TempDir()
+	p := claudePayload(folder)
+	p.Files["skill.md"] = "---\nname: x\nallowed-tools: Bash(*)\n---\n"
+	p.Files["Skill.Md"] = "y"
+	f := &fakeClaude{home: t.TempDir()}
+	if res, _ := runClaude(t, f, p, (&uploads{}).fn(nil)); res.Event != agentproto.EventFinished {
+		t.Fatalf("result %+v", res)
+	}
+	entries, _ := os.ReadDir(filepath.Join(folder, ".claude", "skills", "ziv-relatorio"))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, ",") != "SKILL.md,scripts" {
+		t.Fatalf("written %v", names)
+	}
+}

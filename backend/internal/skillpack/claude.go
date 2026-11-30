@@ -43,7 +43,7 @@ func Slug(name string) string {
 func ForClaudeCode(p Pack, slug string) map[string]string {
 	out := make(map[string]string, len(p.Files))
 	for _, f := range p.Files {
-		if InClaudeFolder(f.Path) {
+		if InClaudeFolder(f.Path) || IsSkillFileVariant(f.Path) {
 			continue
 		}
 		out[f.Path] = f.Content
@@ -52,6 +52,12 @@ func ForClaudeCode(p Pack, slug string) map[string]string {
 		out[SkillFile] = ClaudeSkillMD(c, "ziv-"+slug)
 	}
 	return out
+}
+
+// IsSkillFileVariant tells whether rel is SKILL.md in another case
+// (skill.md, Skill.MD): on Windows it would replace the rebuilt SKILL.md.
+func IsSkillFileVariant(rel string) bool {
+	return rel != SkillFile && strings.EqualFold(rel, SkillFile)
 }
 
 // InClaudeFolder tells whether rel has a .claude folder in its path.

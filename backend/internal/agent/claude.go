@@ -269,7 +269,7 @@ func writeSkill(p agentproto.ClaudePayload) error {
 		if !manifest.SafeRelative(rel) {
 			return fmt.Errorf("unsafe path %q", rel)
 		}
-		if skillpack.InClaudeFolder(rel) {
+		if skillpack.InClaudeFolder(rel) || skillpack.IsSkillFileVariant(rel) {
 			continue
 		}
 		if rel == skillpack.SkillFile {

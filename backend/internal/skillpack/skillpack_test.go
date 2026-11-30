@@ -93,3 +93,17 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		t.Fatalf("%v %+v", err, q)
 	}
 }
+
+// Windows ignores case: skill.md would overwrite SKILL.md on the PC.
+func TestBuildRefusesCaseCollisions(t *testing.T) {
+	for _, other := range []string{"skill.md", "Skill.MD", "a/b.txt"} {
+		files := map[string][]byte{"SKILL.md": []byte(okMD), "A/B.txt": []byte("1"), other: []byte("x")}
+		if other != "a/b.txt" {
+			delete(files, "A/B.txt")
+		}
+		_, err := Build(files)
+		if err == nil || !strings.Contains(err.Error(), "maiúscula") {
+			t.Fatalf("%s: %v", other, err)
+		}
+	}
+}

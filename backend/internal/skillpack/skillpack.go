@@ -66,6 +66,20 @@ func Build(files map[string][]byte) (Pack, error) {
 	if len(clean) > bundle.SiteLimits.MaxFiles {
 		return Pack{}, errors.New("A skill pode ter no máximo 100 arquivos.")
 	}
+	// Windows ignores case: one of two such files would replace the other.
+	names := make([]string, 0, len(clean))
+	for name := range clean {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	seen := map[string]string{}
+	for _, name := range names {
+		key := strings.ToLower(name)
+		if first, ok := seen[key]; ok {
+			return Pack{}, errors.New("A skill tem dois arquivos com o mesmo nome, só mudando maiúscula e minúscula: " + first + " e " + name + ". Deixe só um e mande de novo.")
+		}
+		seen[key] = name
+	}
 	md, ok := clean[SkillFile]
 	if !ok {
 		return Pack{}, errors.New("A skill precisa de um arquivo SKILL.md na pasta principal.")
