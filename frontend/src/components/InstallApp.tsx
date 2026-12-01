@@ -19,7 +19,7 @@ export function useInstallAction() {
 export function InstallNavItem({ className, onClick }: { className: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={className}>
-      <MonitorDown className="size-4" />
+      <MonitorDown className="size-[18px]" />
       Instalar o Ziv
     </button>
   )

@@ -119,6 +119,13 @@ Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs
 - [ ] Próxima rodada: bloco "Quem cuida" (dono, reserva, etiquetas) e acessos na página da skill; trocar o dono; "Recusar" pedido de abrir e contar esses pedidos no número de Aprovações.
 - [ ] Depois: skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin, apagar área com skills.
 
+## Lateral e conteúdo no jeito Stripe/Linear (2026-12-01, ADR 055)
+
+Henry: "os botões da lateral tão pequenos e o conteúdo fica muito longe da barra lateral". Comparou 4 jeitos numa página de opções e escolheu o A (Stripe/Linear).
+
+- [x] Botões da lateral maiores (38px de altura, ícone 18px, texto 15px), lateral com 248px; conteúdo encostado à esquerda (40px da lateral, até 1280px), espaço livre fica à direita; faixa de execuções alinhada ao conteúdo.
+- [ ] Deploy e olhada do Henry no navegador.
+
 ## Ziv como app instalável (PWA) (2026-12-01, ADR 054)
 
 Henry: "fiquei pensando se não era melhor o Ziv ser um app ao invés de ser no navegador". Decidido manter o site e deixá-lo instalável.

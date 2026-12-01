@@ -201,7 +201,7 @@ export function RunStrip() {
   const hiddenLive = active.filter((r) => isLive(r.status) && hidden.has(r.id)).length
   // The region stays mounted even when empty so screen readers announce cards as they arrive.
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-3xl flex-col gap-2 md:left-[calc(15rem+3rem)] md:right-12">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-3xl md:mx-0 flex-col gap-2 md:left-[calc(15.5rem+2.5rem)] md:right-10">
       {items.slice(0, max)}
       {(extra > 0 || hiddenLive > 0) && (
         <span className="flex items-center gap-2 self-end">

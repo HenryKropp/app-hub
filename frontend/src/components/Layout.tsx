@@ -34,8 +34,8 @@ const NAV = [
   { to: "/comecar", label: "Começar", icon: ListChecks, show: (_p: Person) => workspaceBasePath() !== "" },
 ]
 
-const NAV_ITEM = "flex shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors"
-const NAV_ON = "relative bg-accent font-medium text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+const NAV_ITEM = "flex shrink-0 items-center gap-3 rounded-md px-3 py-2 text-[15px] leading-[22px] transition-colors"
+const NAV_ON = "relative bg-accent font-medium text-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
 const NAV_OFF = "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
 
 export function Layout() {
@@ -82,7 +82,7 @@ function Shell() {
       <a href="#conteudo" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-pop focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         Pular para o conteúdo
       </a>
-      <aside className="relative z-10 flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0">
+      <aside className="relative z-10 flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar md:sticky md:top-0 md:h-svh md:w-62 md:border-r md:border-b-0">
         <div className="flex items-center gap-2.5 px-5 pt-4 pb-3 md:pt-5 md:pb-6">
           <Wordmark className="h-9 w-auto" />
           <DropdownMenu>
@@ -124,7 +124,7 @@ function Shell() {
             >
               {({ isActive }) => (
                 <>
-                  <Icon className={cn("size-4", (isActive || (to === "/apps" && inCatalog)) && "text-foreground")} />
+                  <Icon className={cn("size-[18px]", (isActive || (to === "/apps" && inCatalog)) && "text-foreground")} />
                   {label}
                   {to === "/aprovacoes" && approvals > 0 && (
                     <span aria-label={`${approvals} esperando você`} className="ml-auto rounded-full bg-foreground px-1.5 text-xs font-medium text-background tabular-nums">
@@ -148,7 +148,7 @@ function Shell() {
           <NavLink to="/configuracoes" className={({ isActive }) => cn(NAV_ITEM, isActive ? NAV_ON : NAV_OFF)}>
             {({ isActive }) => (
               <>
-                <Settings className={cn("size-4", isActive && "text-foreground")} />
+                <Settings className={cn("size-[18px]", isActive && "text-foreground")} />
                 Configurações
               </>
             )}
@@ -171,8 +171,8 @@ function Shell() {
         </div>
       </aside>
 
-      <main id="conteudo" tabIndex={-1} className="min-w-0 outline-none flex-1 px-4 pt-8 pb-40 sm:px-8 md:px-12 md:pt-10">
-        <div className="mx-auto max-w-6xl">
+      <main id="conteudo" tabIndex={-1} className="min-w-0 outline-none flex-1 px-4 pt-8 pb-40 sm:px-8 md:px-10 md:pt-10">
+        <div className="max-w-[1280px]">
           {agentStrip && <AgentBanner />}
           <Outlet />
         </div>
