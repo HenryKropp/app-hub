@@ -125,7 +125,7 @@ Henry: "os botões da lateral tão pequenos e o conteúdo fica muito longe da ba
 
 - [x] Botões da lateral maiores (38px de altura, ícone 18px, texto 15px), lateral com 248px; conteúdo encostado à esquerda (40px da lateral, até 1280px), espaço livre fica à direita; faixa de execuções alinhada ao conteúdo.
 - [x] Deploy em 2026-12-01 (produção conferida).
-- [ ] Olhada do Henry no navegador.
+- [x] Olhada do Henry no navegador: aprovado (2026-12-01).
 
 ## Ziv como app instalável (PWA) (2026-12-01, ADR 054)
 
