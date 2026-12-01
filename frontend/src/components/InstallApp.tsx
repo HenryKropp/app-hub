@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { MonitorDown, Share, SquarePlus } from "lucide-react"
-import { useInstall } from "@/lib/install"
+import { appleBrowser, useInstall } from "@/lib/install"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
@@ -25,7 +25,15 @@ export function InstallNavItem({ className, onClick }: { className: string; onCl
   )
 }
 
+// Where the share button is, per iPhone browser.
+const SHARE_PLACE = {
+  safari: { browser: "No Safari", where: ", na barra de baixo" },
+  chrome: { browser: "No Chrome", where: ", no canto direito da barra de endereço, lá em cima" },
+  other: { browser: "No navegador", where: "" },
+}
+
 function AppleSteps({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const place = SHARE_PLACE[appleBrowser()]
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
@@ -37,15 +45,15 @@ function AppleSteps({ open, onClose }: { open: boolean; onClose: () => void }) {
           <li className="flex items-start gap-3">
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">1</span>
             <span>
-              No Safari, toque em <strong className="font-medium">Compartilhar</strong>{" "}
-              <Share className="inline size-4 align-text-bottom" aria-label="(o quadrado com a seta para cima)" />, na barra de baixo.
+              {place.browser}, toque em <strong className="font-medium">Compartilhar</strong>{" "}
+              <Share className="inline size-4 align-text-bottom" aria-label="(o quadrado com a seta para cima)" />{place.where}.
             </span>
           </li>
           <li className="flex items-start gap-3">
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">2</span>
             <span>
               Escolha <strong className="font-medium">Adicionar à Tela de Início</strong>{" "}
-              <SquarePlus className="inline size-4 align-text-bottom" aria-hidden />.
+              <SquarePlus className="inline size-4 align-text-bottom" aria-hidden />. Se não aparecer, role a lista ou toque em <strong className="font-medium">Ver mais</strong>.
             </span>
           </li>
           <li className="flex items-start gap-3">

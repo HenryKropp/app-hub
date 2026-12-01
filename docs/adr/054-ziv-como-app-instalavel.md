@@ -25,7 +25,9 @@ conexão. Avisos do sistema (push) ficam para a entrega 2.
 - **Botão "Instalar o Ziv"** na barra lateral (computador) e no menu da conta
   (celular). Aparece só quando o navegador oferece instalar (Chrome/Edge) ou
   no iPhone/iPad, onde abre os passos Compartilhar → Adicionar à Tela de
-  Início. Some quando o Ziv já está aberto como app.
+  Início. Desde o iOS 16.4 o Chrome do iPhone também instala; os passos
+  dizem onde fica o Compartilhar em cada navegador (Safari: barra de baixo;
+  Chrome: barra de endereço, em cima). Some quando o Ziv já está aberto como app.
 - O app instalado, sem sessão, abre em **Entrar**, nunca na página de vendas.
 
 ## Rationale

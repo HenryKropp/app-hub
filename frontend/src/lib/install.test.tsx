@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { __setDeferredForTest, isAppleMobile, useInstall } from "./install"
+import { __setDeferredForTest, appleBrowser, isAppleMobile, useInstall } from "./install"
 
 function Probe() {
   const { mode, install } = useInstall()
@@ -23,6 +23,15 @@ describe("isAppleMobile", () => {
     expect(isAppleMobile(MAC, 5)).toBe(true)
     expect(isAppleMobile(MAC, 0)).toBe(false)
     expect(isAppleMobile(WINDOWS, 0)).toBe(false)
+  })
+})
+
+describe("appleBrowser", () => {
+  it("tells Safari, Chrome and other iPhone browsers apart", () => {
+    expect(appleBrowser(IPHONE)).toBe("safari")
+    expect(appleBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/131.0 Mobile/15E148 Safari/604.1")).toBe("chrome")
+    expect(appleBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 FxiOS/133.0 Mobile/15E148 Safari/605.1.15")).toBe("other")
+    expect(appleBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 EdgiOS/131.0 Mobile/15E148 Safari/605.1.15")).toBe("other")
   })
 })
 

@@ -50,6 +50,15 @@ export function isAppleMobile(ua = navigator.userAgent, touch = navigator.maxTou
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1)
 }
 
+/** appleBrowser: which iPhone browser this is. Since iOS 16.4 Chrome and the
+ *  others can also add the Ziv to the home screen, but the share button sits
+ *  in a different place than in Safari. */
+export function appleBrowser(ua = navigator.userAgent): "safari" | "chrome" | "other" {
+  if (/CriOS/.test(ua)) return "chrome"
+  if (/FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) return "other"
+  return "safari"
+}
+
 export type InstallMode = "prompt" | "apple" | null
 
 /** useInstall says how this browser can install the Ziv now: our button opens

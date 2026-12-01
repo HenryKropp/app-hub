@@ -125,7 +125,8 @@ Henry: "fiquei pensando se não era melhor o Ziv ser um app ao invés de ser no 
 
 - [x] Entrega 1: manifest por empresa, ícones oficiais, service worker que só guarda a tela "sem conexão", botão "Instalar o Ziv" (barra lateral e menu da conta) e passos do iPhone; app instalado abre em Entrar. Checado num Chromium de verdade (`e2e/instalar-app.mjs`: instalável sem erros, tela sem conexão, nada da empresa guardado).
 - [x] Deploy em 2026-12-01; produção conferida (principal e Teste instaláveis, sem erros).
-- [ ] Teste do Henry: instalar no Edge/Chrome do Windows e no celular.
+- [x] Teste do Henry em 2026-12-01: instalado no Windows e no iPhone (pelo Chrome), abre em tela cheia. (Na 1ª tentativa no Windows o PC deu tela azul; problema do Windows, não do Ziv: na 2ª instalou normal.)
+- [x] Passos do iPhone conforme o navegador: Chrome aponta o Compartilhar na barra de endereço, Safari na barra de baixo (Henry usa Chrome no iPhone).
 - [ ] Entrega 2: avisos do sistema (push). Decidir antes quais eventos merecem aviso.
 
 ## Ziv chama o Claude: rodar skill no meu Claude (decidido 2026-11-30, próxima sessão)
