@@ -69,7 +69,7 @@ func TestEnviarVersaoNewAppInTest(t *testing.T) {
 		t.Fatalf("draft %q %q %q", d.Status, d.Stage, d.Channel)
 	}
 	link := "http://hub.test/apps/" + itoa(appID) + "/plano-de-teste"
-	if !strings.Contains(text, "Mande este link ao responsável pelo app para confirmar o plano de teste: "+link+". Depois acompanhe com ver_versao.") {
+	if !strings.Contains(text, "Confirme aqui (o responsável pelo app ou um administrador): "+link) || !strings.Contains(text, "Depois acompanhe com ver_versao.") {
 		t.Fatalf("text %q", text)
 	}
 }

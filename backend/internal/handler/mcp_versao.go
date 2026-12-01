@@ -85,7 +85,7 @@ func (h *Handler) toolEnviarVersao(ctx context.Context, req *mcp.CallToolRequest
 		if _, _, msg := h.toolAPI(ctx, "GET", fmt.Sprintf("/api/apps/%d", in.AppID), nil, &cur); msg != "" {
 			return toolFail(msg)
 		}
-		return h.startVersaoTest(ctx, in.AppID, in.Versao, cur.Manifest.Name, false, nil, req.Session, bundle.Result{})
+		return h.startVersaoTest(ctx, in.AppID, in.Versao, cur.Manifest.Name, false, nil, bundle.Result{})
 	}
 	if in.AppID == 0 && len(in.Manifesto) == 0 {
 		return toolFail("Para um app novo, mande o manifesto em manifesto, no formato de formato_do_app, com a seção teste.")
@@ -191,12 +191,12 @@ func (h *Handler) toolEnviarVersao(ctx context.Context, req *mcp.CallToolRequest
 	if len(ignored) > 0 {
 		b.WriteString("\n" + msgSiteOnly)
 	}
-	return h.startVersaoTest(ctx, appID, created.DraftID, name, true, &b, req.Session, res)
+	return h.startVersaoTest(ctx, appID, created.DraftID, name, true, &b, res)
 }
 
 // startVersaoTest starts the test of draft d and says the next step. head is
 // what was already said about the sending.
-func (h *Handler) startVersaoTest(ctx context.Context, appID, draftID int64, name string, sentNow bool, head *strings.Builder, ss *mcp.ServerSession, res bundle.Result) (*mcp.CallToolResult, any, error) {
+func (h *Handler) startVersaoTest(ctx context.Context, appID, draftID int64, name string, sentNow bool, head *strings.Builder, res bundle.Result) (*mcp.CallToolResult, any, error) {
 	var b strings.Builder
 	if head != nil {
 		b.WriteString(head.String())
@@ -222,15 +222,12 @@ func (h *Handler) startVersaoTest(ctx context.Context, appID, draftID int64, nam
 		return toolFail("O teste não começou: " + msg)
 	}
 
-	confirm, chatNote := h.planConfirm(ctx, ss, appID, d.ConfirmURL)
+	confirm, plan := h.planConfirm(ctx, appID, d.ConfirmURL)
 	if !sentNow {
 		fmt.Fprintf(&b, "Comecei o teste da versão %d do %q.", d.ID, name)
 	}
-	if chatNote != "" {
-		b.WriteString("\n" + chatNote)
-	}
 	if confirm != "" {
-		fmt.Fprintf(&b, "\nMande este link ao responsável pelo app para confirmar o plano de teste: %s. Depois acompanhe com ver_versao.", confirm)
+		b.WriteString(plan + " Depois acompanhe com ver_versao.")
 	} else {
 		fmt.Fprintf(&b, "\nAcompanhe com ver_versao (app_id %d, versao %d, esperar 30).", appID, d.ID)
 	}
@@ -380,12 +377,9 @@ func (h *Handler) toolVerVersao(ctx context.Context, req *mcp.CallToolRequest, i
 	if log != "" {
 		b.WriteString("\nLog (senhas trocadas por ••••):\n" + log)
 	}
-	confirm, chatNote := h.planConfirm(ctx, req.Session, in.AppID, d.ConfirmURL)
-	if chatNote != "" {
-		b.WriteString("\n" + chatNote)
-	}
+	confirm, plan := h.planConfirm(ctx, in.AppID, d.ConfirmURL)
 	if confirm != "" {
-		fmt.Fprintf(&b, "\nO plano de teste espera confirmação: mande este link ao responsável pelo app: %s", confirm)
+		b.WriteString(plan)
 	}
 	if draftLive(d.Status) && confirm == "" {
 		fmt.Fprintf(&b, "\nAinda não terminou: chame ver_versao de novo com esperar 30.")
@@ -428,16 +422,52 @@ func (h *Handler) toolBaixarArquivoTeste(ctx context.Context, _ *mcp.CallToolReq
 	return toolOK(fmt.Sprintf("Arquivo %s do teste:\n%s", in.Caminho, content), map[string]any{"caminho": in.Caminho, "tamanho": len(raw), "conteudo": content})
 }
 
-// planConfirm handles a draft waiting for its test plan: it asks in the chat
-// first (askPlanInChat) and falls back to the site link. link is "" when the
-// plan was confirmed or nothing waits; note is what to tell the person.
-func (h *Handler) planConfirm(ctx context.Context, ss *mcp.ServerSession, appID int64, confirmURL string) (link, note string) {
+// planConfirm handles a draft waiting for its test plan. The plan is only
+// confirmed on the site (ADR 057): the tool gives Claude the plan as a short
+// list to show in the chat, with the link. link is "" when nothing waits.
+func (h *Handler) planConfirm(ctx context.Context, appID int64, confirmURL string) (link, text string) {
 	if confirmURL == "" {
 		return "", ""
 	}
-	ok, refusal := h.askPlanInChat(ctx, ss, appID)
-	if ok {
-		return "", msgPlanConfirmedChat
+	link = h.mcpLink("%s", confirmURL)
+	var b strings.Builder
+	b.WriteString("\nO plano de teste espera confirmação no site. Mostre à pessoa no chat, em tópicos curtos, assim:")
+	if plan, name := h.planForChat(ctx, appID); plan != nil {
+		fmt.Fprintf(&b, "\n\n**Plano de teste de %q**\n- Onde roda: no computador de quem confirmar, pelo Agente do Ziv", name)
+		b.WriteString("\n- Acessa: " + orNothing(strings.Join(plan.Acessa, "; ")))
+		b.WriteString("\n- Pula: " + orNothing(plan.Pula))
+		b.WriteString("\n- Chaves do Cofre: " + orNothing(strings.Join(plan.Keys, ", ")))
+	} else {
+		b.WriteString("\n\n**Plano de teste**")
 	}
-	return h.mcpLink("%s", confirmURL), refusal
+	fmt.Fprintf(&b, "\n\nConfirme aqui (o responsável pelo app ou um administrador): %s\n\nNão confirme pela pessoa nem diga que está confirmado.", link)
+	return link, b.String()
+}
+
+// planForChat is the plan the MCP person would see on the site, or nil.
+func (h *Handler) planForChat(ctx context.Context, appID int64) (*planShown, string) {
+	a, err := h.q.GetApp(ctx, appID)
+	if err != nil {
+		return nil, ""
+	}
+	me, err := h.q.GetPerson(ctx, mcpPersonFrom(ctx))
+	if err != nil {
+		return nil, ""
+	}
+	acc, err := h.loadAccess(ctx, me)
+	if err != nil {
+		return nil, ""
+	}
+	v, err := h.testPlanView(ctx, a, me, acc)
+	if err != nil || v.Plan == nil {
+		return nil, ""
+	}
+	return v.Plan, a.Name
+}
+
+func orNothing(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "nada"
+	}
+	return s
 }

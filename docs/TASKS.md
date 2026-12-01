@@ -191,7 +191,9 @@ Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: d
 - [x] Caixa no Claude Code (enviar_versao e ver_versao); link de reserva; o site mostra "pelo Claude Code".
 - [x] Revisão final e no ar (356b331).
 - [ ] Teste do Henry no Claude Code do Windows. 2026-12-01: o conector "ziv" foi recolocado (agora por login no navegador, conexão 5). 1ª vez: a caixa apareceu e o Henry a fechou com Esc. 2ª vez: a caixa chegou, mas a chamada caiu aos 5 min, porque o canal de eventos parado cai no Claude Code. Corrigido com o sinal de vida (ADR 056). Falta refazer o teste depois do deploy.
-  - Achado: a caixa aparece no terminal como uma pergunta de formulário, e o Henry não reconheceu que era ela. Pensar num texto mais claro ("Ziv pede sua confirmação…").
+  - Achado: a caixa aparece no terminal como uma pergunta de formulário, e o Henry não reconheceu que era ela; depois de vê-la, achou feia.
+- [x] Caixa tirada (ADR 057, pedido do Henry): o Claude mostra o plano em tópicos no chat (onde roda, acessa, pula, chaves) e o link para confirmar no site.
+- [ ] Teste do Henry do plano em texto + link, depois do deploy.
   - Achado: o plano confirmado fica preso ao PC escolhido. Se esse PC for desconectado (ex.: o nº 1 em 27/11) e o plano não mudar, a versão espera "o PC de teste ligar" até falhar em 24 h. Pedir o plano de novo quando o PC do plano for revogado.
 - [x] Sinal de vida nos canais do MCP (ADR 056): comentário SSE a cada 25 s.
 - [ ] `TestRecordSiteUse` (internal/shared/deploy) falha nesta máquina também no main sem mudanças ("audits 2"; o porteiro local não funciona). Conferir no GitHub e corrigir.

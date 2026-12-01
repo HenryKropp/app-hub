@@ -1,6 +1,6 @@
 # 047 - Confirmar o plano de teste no chat do Claude Code
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-057](057-plano-em-texto-no-chat.md)
 
 ## Context
 Desde o ADR 044, o plano de teste de um app (o que o teste acessa, pula, as

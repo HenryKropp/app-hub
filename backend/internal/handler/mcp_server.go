@@ -51,8 +51,7 @@ func (h *Handler) newMCPServer() *mcp.Server {
 }
 
 // mcpHTTP is the /mcp endpoint: an MCP server behind a bearer check. It keeps
-// sessions so a tool can ask the person in the chat (elicitation, plano de
-// teste); each session belongs to the person whose token opened it.
+// sessions; each session belongs to the person whose token opened it.
 func (h *Handler) mcpHTTP() http.Handler {
 	return h.mcpHTTPFor(h.newMCPServer())
 }

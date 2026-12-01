@@ -15,7 +15,7 @@ Pelo padrão SSE, o cliente ignora linhas de comentário: nada muda no protocolo
 
 ## Trade-offs
 **Pros:**
-- A caixa pode esperar até o limite dela (10 min) sem derrubar a chamada.
+- Uma ferramenta demorada não derruba a chamada.
 - O canal parado deixa de cair e reconectar a cada 6 minutos.
 - Não depende do cliente responder a nada.
 

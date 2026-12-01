@@ -6,13 +6,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// elicitSession is toolSession for a client that shows the Ziv's box: answer
-// decides what the person "clicks"; asked counts the boxes shown.
+// elicitSession is toolSession for a client that could show a box: asked
+// counts the boxes the Ziv opened (it must never open one, ADR 057).
 func elicitSession(t *testing.T, c *client, answer func(*mcp.ElicitRequest) (*mcp.ElicitResult, error)) (*mcp.ClientSession, *atomic.Int32) {
 	t.Helper()
 	asked := &atomic.Int32{}
@@ -38,10 +37,6 @@ func accept(*mcp.ElicitRequest) (*mcp.ElicitResult, error) {
 	return &mcp.ElicitResult{Action: "accept", Content: map[string]any{}}, nil
 }
 
-func decline(*mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-	return &mcp.ElicitResult{Action: "decline"}, nil
-}
-
 func planVia(t *testing.T, appID int64) string {
 	t.Helper()
 	var via string
@@ -49,178 +44,51 @@ func planVia(t *testing.T, appID int64) string {
 	return via
 }
 
-const planLink = "Mande este link ao responsável pelo app para confirmar o plano de teste"
-
-func TestChatConfirmStartsTest(t *testing.T) {
+// The plan comes as organized text plus the site link; nothing is confirmed
+// in the chat, even by a client that would accept a box (ADR 057).
+func TestChatPlanAsTextOnEnviar(t *testing.T) {
 	c, h := newPoolClient(t)
 	setupAdmin(t, c)
 	pairComputer(t, c, "PC")
-	var msg string
-	s, asked := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-		msg = r.Params.Message
-		return accept(r)
-	})
+	s, asked := elicitSession(t, c, accept)
 	appID, draftID, text := enviarNovo(t, h, s)
-	if asked.Load() != 1 || !strings.Contains(msg, "Conta CNPJs") || !strings.Contains(msg, "nada externo") {
-		t.Fatalf("asked %d %q", asked.Load(), msg)
+	if asked.Load() != 0 {
+		t.Fatalf("the Ziv opened %d boxes", asked.Load())
 	}
-	if planVia(t, appID) != planViaClaudeCode {
-		t.Fatalf("via %q", planVia(t, appID))
+	if planVia(t, appID) != "" {
+		t.Fatalf("plan confirmed via %q", planVia(t, appID))
 	}
-	if strings.Contains(text, planLink) || !strings.Contains(text, "Plano de teste confirmado por você no Claude Code.") {
-		t.Fatalf("text %q", text)
+	link := "http://hub.test/apps/" + itoa(appID) + "/plano-de-teste"
+	for _, want := range []string{
+		`**Plano de teste de "Conta CNPJs"**`,
+		"- Onde roda: no computador de quem confirmar",
+		"- Acessa: nada externo",
+		"- Pula: nada",
+		"- Chaves do Cofre: nada",
+		"Confirme aqui (o responsável pelo app ou um administrador): " + link,
+		"Não confirme pela pessoa",
+		"Depois acompanhe com ver_versao.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in %q", want, text)
+		}
 	}
-	if d := draftRow(t, h, draftID); d.Stage == "esperando_confirmacao" {
-		t.Fatalf("draft still waits for the plan: %q", d.Stage)
-	}
-}
-
-// The box may wait minutes for the person: keepalive comments flow on the
-// streams meanwhile, and the answer still arrives and confirms the plan.
-func TestChatConfirmSlowAnswerWithKeepalive(t *testing.T) {
-	old := mcpKeepaliveEvery
-	mcpKeepaliveEvery = 15 * time.Millisecond
-	t.Cleanup(func() { mcpKeepaliveEvery = old })
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	s, asked := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-		time.Sleep(200 * time.Millisecond)
-		return accept(r)
-	})
-	appID, _, text := enviarNovo(t, h, s)
-	if asked.Load() != 1 || planVia(t, appID) != planViaClaudeCode {
-		t.Fatalf("asked %d via %q text %q", asked.Load(), planVia(t, appID), text)
+	if d := draftRow(t, h, draftID); d.Stage != "esperando_confirmacao" {
+		t.Fatalf("stage %q", d.Stage)
 	}
 }
 
-func TestChatConfirmDeclinedKeepsLink(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	s, asked := elicitSession(t, c, decline)
-	appID, _, text := enviarNovo(t, h, s)
-	if asked.Load() != 1 || planVia(t, appID) != "" || !strings.Contains(text, planLink) {
-		t.Fatalf("asked %d via %q text %q", asked.Load(), planVia(t, appID), text)
-	}
-}
-
-func TestChatConfirmNoCapabilityKeepsLink(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	s := toolSession(t, c)
-	appID, _, text := enviarNovo(t, h, s)
-	if planVia(t, appID) != "" || !strings.Contains(text, planLink) {
-		t.Fatalf("via %q text %q", planVia(t, appID), text)
-	}
-}
-
-func TestChatConfirmOnlyOwnerOrAdmin(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	appID, draftID, _ := enviarNovo(t, h, toolSession(t, c))
-	createPersonAs(t, c, "Ana", "ana@exemplo.com", "criador")
-	ana := c.fresh()
-	loginAs(t, ana, "ana@exemplo.com")
-	exec(t, "INSERT INTO area_members (area_id, person_id) SELECT id, 2 FROM areas WHERE name = 'Research' ON CONFLICT DO NOTHING")
-	exec(t, "UPDATE apps SET restricted = FALSE WHERE id = $1", appID)
-	pairComputer(t, ana, "PC da Ana")
-	s, asked := elicitSession(t, ana, accept)
-	callTool(t, s, "ver_versao", map[string]any{"app_id": appID, "versao": draftID})
-	if asked.Load() != 0 || planVia(t, appID) != "" {
-		t.Fatalf("asked %d via %q", asked.Load(), planVia(t, appID))
-	}
-}
-
-func TestChatConfirmPlanChangedRefused(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	s, _ := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-		// The plan changes while the box is open.
-		exec(t, `UPDATE app_drafts SET ficha = jsonb_set(COALESCE(ficha, '{}'::jsonb), '{teste,pula}', '"outra coisa"')`)
-		exec(t, `UPDATE apps SET manifest = jsonb_set(manifest, '{teste,pula}', '"outra coisa"')`)
-		return accept(r)
-	})
-	appID, _, text := enviarNovo(t, h, s)
-	if planVia(t, appID) != "" || !strings.Contains(text, msgPlanChanged) {
-		t.Fatalf("via %q text %q", planVia(t, appID), text)
-	}
-}
-
-func TestChatConfirmNoPC(t *testing.T) {
+// ver_versao shows the same plan while it waits.
+func TestChatPlanAsTextOnVer(t *testing.T) {
 	c, h := newPoolClient(t)
 	setupAdmin(t, c)
 	s, asked := elicitSession(t, c, accept)
-	appID, _, _ := enviarNovo(t, h, s)
+	appID, draftID, _ := enviarNovo(t, h, s)
+	_, text, _ := callTool(t, s, "ver_versao", map[string]any{"app_id": appID, "versao": draftID})
 	if asked.Load() != 0 || planVia(t, appID) != "" {
 		t.Fatalf("asked %d via %q", asked.Load(), planVia(t, appID))
 	}
-}
-
-func TestChatConfirmChoosesPC(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "Casa")
-	pairComputer(t, c, "Escritório")
-	var options []string
-	s, _ := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-		props := r.Params.RequestedSchema.(map[string]any)["properties"].(map[string]any)
-		for _, o := range props["computador"].(map[string]any)["enum"].([]any) {
-			options = append(options, o.(string))
-		}
-		return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"computador": options[len(options)-1]}}, nil
-	})
-	appID, _, _ := enviarNovo(t, h, s)
-	var name string
-	_ = testPool.QueryRow(context.Background(), "SELECT c.name FROM app_test_plans p JOIN computers c ON c.id = p.computer_id WHERE p.app_id = $1", appID).Scan(&name)
-	if len(options) != 2 || !strings.HasPrefix(options[1], name) {
-		t.Fatalf("options %v chosen %q", options, name)
-	}
-}
-
-func TestChatConfirmAskedOnceAfterDecline(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	s, asked := elicitSession(t, c, decline)
-	appID, draftID, _ := enviarNovo(t, h, s)
-	// Following up with ver_versao must not bring the box back.
-	_, text, _ := callTool(t, s, "ver_versao", map[string]any{"app_id": appID, "versao": draftID})
-	if asked.Load() != 1 || planVia(t, appID) != "" || !strings.Contains(text, "/plano-de-teste") {
-		t.Fatalf("asked %d via %q text %q", asked.Load(), planVia(t, appID), text)
-	}
-}
-
-func TestChatConfirmPCRevokedWhileOpen(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	s, _ := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-		exec(t, "UPDATE computers SET revoked_at = now()")
-		return accept(r)
-	})
-	appID, _, text := enviarNovo(t, h, s)
-	if planVia(t, appID) != "" || !strings.Contains(text, planLink) {
-		t.Fatalf("via %q text %q", planVia(t, appID), text)
-	}
-}
-
-func TestChatConfirmNoLongerOwnerWhileOpen(t *testing.T) {
-	c, h := newPoolClient(t)
-	setupAdmin(t, c)
-	pairComputer(t, c, "PC")
-	createPersonAs(t, c, "Ana", "ana@exemplo.com", "criador")
-	s, _ := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-		// The app goes to Ana and the person stops being admin.
-		exec(t, "UPDATE apps SET owner_id = 2")
-		exec(t, "UPDATE people SET role_id = (SELECT id FROM roles WHERE key = 'usuario') WHERE id = 1")
-		return accept(r)
-	})
-	appID, _, text := enviarNovo(t, h, s)
-	if planVia(t, appID) != "" || !strings.Contains(text, planLink) {
-		t.Fatalf("via %q text %q", planVia(t, appID), text)
+	if !strings.Contains(text, `**Plano de teste de "Conta CNPJs"**`) || !strings.Contains(text, "/apps/"+itoa(appID)+"/plano-de-teste") {
+		t.Fatalf("text %q", text)
 	}
 }

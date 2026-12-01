@@ -9,8 +9,7 @@ import (
 
 // mcpKeepaliveEvery is how often an idle MCP event stream gets a comment.
 // Claude Code drops a stream that stays quiet for about 5 minutes, and with it
-// any tool call still waiting, such as a plan box the person has not answered
-// yet (2026-12-01).
+// any tool call still waiting for an answer (seen 2026-12-01).
 var mcpKeepaliveEvery = 25 * time.Second
 
 // sseKeepalive writes an SSE comment (": keepalive") every interval on

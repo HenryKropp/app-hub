@@ -12,7 +12,7 @@ import (
 
 // An idle SSE stream gets ": keepalive" comments, so a client that drops
 // streams quiet for 5 minutes (Claude Code) keeps the MCP connection while a
-// plan box waits for the person.
+// tool call is still running.
 func TestSSEKeepaliveWritesCommentsOnIdleStream(t *testing.T) {
 	release := make(chan struct{})
 	h := sseKeepalive(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
