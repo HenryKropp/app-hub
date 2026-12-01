@@ -74,7 +74,7 @@ func (h *Handler) mcpHTTPFor(s *mcp.Server) http.Handler {
 	bound := auth.RequireBearerToken(func(ctx context.Context, _ string, _ *http.Request) (*auth.TokenInfo, error) {
 		id, _ := mcpPersonID(ctx)
 		return &auth.TokenInfo{UserID: strconv.FormatInt(id, 10), Expiration: time.Now().Add(time.Hour)}, nil
-	}, nil)(sdk)
+	}, nil)(sseKeepalive(sdk, mcpKeepaliveEvery))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		if !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(token, "ziv_") {

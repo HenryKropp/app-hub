@@ -182,7 +182,7 @@ Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: d
 - [x] Teste no navegador do fluxo inteiro na empresa Teste (`e2e/governanca.mjs`).
 - [x] Revisão final do código e no ar (2026-11-18).
 - [x] Teste no ar (2026-11-18): app novo pelo Claude esperou a líder de Research e ela aprovou. Corrigido: o ver_versao dizia "no ar" num app novo ainda sem aprovação; o pedido mostrava "sem teste" depois do teste passar.
-- [ ] Resto do teste do Henry (rodar o app aprovado, recusar, só pelo Claude).
+- [ ] Resto do teste do Henry: rodar o app aprovado **passou** em 2026-12-01 (execução 25, ola.txt). Faltam recusar (precisa da Ana, líder de Research) e só pelo Claude. Versões 2 e 3 do app 21 estão esperando a confirmação do plano.
 - [ ] Aviso por e-mail aos aprovadores, depois do domínio próprio.
 
 ## Confirmar o plano de teste no chat (2026-11-18, ADR 047)
@@ -190,7 +190,11 @@ Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: d
 - [x] Sessões do MCP guardadas e presas à pessoa do token.
 - [x] Caixa no Claude Code (enviar_versao e ver_versao); link de reserva; o site mostra "pelo Claude Code".
 - [x] Revisão final e no ar (356b331).
-- [ ] Teste do Henry no Claude Code do Windows.
+- [ ] Teste do Henry no Claude Code do Windows. 2026-12-01: o conector "ziv" foi recolocado (agora por login no navegador, conexão 5). 1ª vez: a caixa apareceu e o Henry a fechou com Esc. 2ª vez: a caixa chegou, mas a chamada caiu aos 5 min, porque o canal de eventos parado cai no Claude Code. Corrigido com o sinal de vida (ADR 056). Falta refazer o teste depois do deploy.
+  - Achado: a caixa aparece no terminal como uma pergunta de formulário, e o Henry não reconheceu que era ela. Pensar num texto mais claro ("Ziv pede sua confirmação…").
+  - Achado: o plano confirmado fica preso ao PC escolhido. Se esse PC for desconectado (ex.: o nº 1 em 27/11) e o plano não mudar, a versão espera "o PC de teste ligar" até falhar em 24 h. Pedir o plano de novo quando o PC do plano for revogado.
+- [x] Sinal de vida nos canais do MCP (ADR 056): comentário SSE a cada 25 s.
+- [ ] `TestRecordSiteUse` (internal/shared/deploy) falha nesta máquina também no main sem mudanças ("audits 2"; o porteiro local não funciona). Conferir no GitHub e corrigir.
 
 ## Prioridade atual (2026-10-01)
 

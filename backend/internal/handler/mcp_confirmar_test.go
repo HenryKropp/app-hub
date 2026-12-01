@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -71,6 +72,25 @@ func TestChatConfirmStartsTest(t *testing.T) {
 	}
 	if d := draftRow(t, h, draftID); d.Stage == "esperando_confirmacao" {
 		t.Fatalf("draft still waits for the plan: %q", d.Stage)
+	}
+}
+
+// The box may wait minutes for the person: keepalive comments flow on the
+// streams meanwhile, and the answer still arrives and confirms the plan.
+func TestChatConfirmSlowAnswerWithKeepalive(t *testing.T) {
+	old := mcpKeepaliveEvery
+	mcpKeepaliveEvery = 15 * time.Millisecond
+	t.Cleanup(func() { mcpKeepaliveEvery = old })
+	c, h := newPoolClient(t)
+	setupAdmin(t, c)
+	pairComputer(t, c, "PC")
+	s, asked := elicitSession(t, c, func(r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+		time.Sleep(200 * time.Millisecond)
+		return accept(r)
+	})
+	appID, _, text := enviarNovo(t, h, s)
+	if asked.Load() != 1 || planVia(t, appID) != planViaClaudeCode {
+		t.Fatalf("asked %d via %q text %q", asked.Load(), planVia(t, appID), text)
 	}
 }
 
