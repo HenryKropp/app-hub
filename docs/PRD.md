@@ -292,6 +292,10 @@ Quando o Claude manda a versão de um app e o teste precisa da confirmação do 
 
 ---
 
+### 3.19 Ziv como app instalável (construído em 2026-12-01, ADR 054)
+
+O Ziv continua sendo um site, mas pode ser **instalado como app** no computador (Chrome/Edge) e no celular: ganha ícone na área de trabalho ou na tela de início e abre numa janela própria, sem barra de endereço. Cada empresa é um app próprio, que abre direto nela ("Ziv · Teste"). O botão **Instalar o Ziv** fica na barra lateral (computador) e no menu da conta (celular); no iPhone ele mostra os passos (Compartilhar → Adicionar à Tela de Início). Sem internet, o app mostra uma tela "Sem conexão" em vez do erro do navegador. Nada da empresa fica guardado no aparelho. Avisos do sistema (notificações) virão numa segunda entrega.
+
 ## 4. Fluxos principais
 
 **Entrada:** depois do login, a pessoa cai na Home (3.15). De lá chega aos apps (`/apps`), aos artifacts e às execuções; os fluxos abaixo partem do catálogo.

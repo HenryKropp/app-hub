@@ -703,6 +703,13 @@ func (p *Portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if rest == "/manifest.webmanifest" {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(appManifest(e.slug, e.name))
+		return
+	}
 	// SPA assets stay root-based. Never serve a filesystem path supplied
 	// outside frontend/dist, including ../ or absolute path aliases.
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -711,6 +718,13 @@ func (p *Portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	handler.SiteCSP(w.Header())
 	clean := path.Clean("/" + r.URL.Path)
 	if strings.HasPrefix(clean, "/assets/") {
+		http.ServeFile(w, r, filepath.Join("frontend/dist", filepath.FromSlash(strings.TrimPrefix(clean, "/"))))
+		return
+	}
+	// The installable-app files (ADR 054) live at the site root for every
+	// company: one service worker for the whole origin.
+	if clean == "/sw.js" || clean == "/offline.html" || strings.HasPrefix(clean, "/icons/") {
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, filepath.Join("frontend/dist", filepath.FromSlash(strings.TrimPrefix(clean, "/"))))
 		return
 	}

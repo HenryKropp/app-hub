@@ -119,6 +119,14 @@ Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs
 - [ ] Próxima rodada: bloco "Quem cuida" (dono, reserva, etiquetas) e acessos na página da skill; trocar o dono; "Recusar" pedido de abrir e contar esses pedidos no número de Aprovações.
 - [ ] Depois: skill como comando no Claude Code (prompts do MCP), instalar no PC pelo Agente, lista em Admin, apagar área com skills.
 
+## Ziv como app instalável (PWA) (2026-12-01, ADR 054)
+
+Henry: "fiquei pensando se não era melhor o Ziv ser um app ao invés de ser no navegador". Decidido manter o site e deixá-lo instalável.
+
+- [x] Entrega 1: manifest por empresa, ícones oficiais, service worker que só guarda a tela "sem conexão", botão "Instalar o Ziv" (barra lateral e menu da conta) e passos do iPhone; app instalado abre em Entrar. Checado num Chromium de verdade (`e2e/instalar-app.mjs`: instalável sem erros, tela sem conexão, nada da empresa guardado).
+- [ ] Deploy e teste do Henry: instalar no Edge/Chrome do Windows e no celular.
+- [ ] Entrega 2: avisos do sistema (push). Decidir antes quais eventos merecem aviso.
+
 ## Ziv chama o Claude: rodar skill no meu Claude (decidido 2026-11-30, próxima sessão)
 
 Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: dou play no Ziv e já roda no meu Claude Code". Começar pelo desenho (brainstorming), depois plano.

@@ -1,9 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, expect, test, vi } from "vitest"
 import { api, type Person } from "@/lib/api"
 import * as auth from "@/lib/auth"
 import { activeRun, bia, henry } from "@/test/fixtures"
+import { __setDeferredForTest } from "@/lib/install"
 import { Layout } from "./Layout"
 
 afterEach(() => vi.restoreAllMocks())
@@ -107,4 +109,23 @@ test("an admin always sees Aprovações", async () => {
   vi.spyOn(api, "approvalsCount").mockResolvedValue({ count: 0 })
   mount(henry)
   expect(screen.getByRole("link", { name: /Aprovações/ })).toBeInTheDocument()
+})
+
+test("Instalar o Ziv shows up only when the browser can install it, and opens its box", async () => {
+  vi.spyOn(api, "activeRuns").mockResolvedValue([])
+  mount(bia)
+  expect(screen.queryByRole("button", { name: "Instalar o Ziv" })).not.toBeInTheDocument()
+  const prompt = vi.fn().mockResolvedValue(undefined)
+  act(() => __setDeferredForTest(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice: Promise.resolve({ outcome: "accepted" as const }) })))
+  await userEvent.click(screen.getByRole("button", { name: "Instalar o Ziv" }))
+  expect(prompt).toHaveBeenCalledOnce()
+  expect(screen.queryByRole("button", { name: "Instalar o Ziv" })).not.toBeInTheDocument()
+})
+
+test("on iPhone, Instalar o Ziv explains Adicionar à Tela de Início", async () => {
+  vi.spyOn(api, "activeRuns").mockResolvedValue([])
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1")
+  mount(bia)
+  await userEvent.click(screen.getByRole("button", { name: "Instalar o Ziv" }))
+  expect(await screen.findByRole("dialog", { name: "Instalar o Ziv no iPhone" })).toHaveTextContent("Adicionar à Tela de Início")
 })

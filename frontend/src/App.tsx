@@ -36,6 +36,7 @@ import { InvitationPage } from "@/pages/InvitationPage"
 import { ResetPasswordPage } from "@/pages/ResetPasswordPage"
 import { ClaudeConsentPage } from "@/pages/ClaudeConsentPage"
 import { workspaceBasePath } from "@/lib/api"
+import { isStandalone } from "@/lib/install"
 
 // bare: a signed-in page without the sidebar (the Claude consent screen).
 function Protected({ bare = false }: { bare?: boolean }) {
@@ -43,7 +44,8 @@ function Protected({ bare = false }: { bare?: boolean }) {
   const location = useLocation()
   if (loading) return <div className="mx-auto mt-20 w-full max-w-sm space-y-3 px-4" role="status" aria-label="Verificando acesso"><div className="h-7 w-2/3 animate-pulse rounded bg-muted" /><div className="h-4 w-full animate-pulse rounded bg-muted" /><div className="h-10 w-full animate-pulse rounded bg-muted" /></div>
   if (!person) {
-    const destination = !workspaceBasePath() && location.pathname === "/" ? "/boas-vindas" : "/entrar"
+    // The installed app (ADR 054) opens on sign-in, never on the sales page.
+    const destination = !workspaceBasePath() && location.pathname === "/" && !isStandalone() ? "/boas-vindas" : "/entrar"
     return <Navigate to={destination} replace state={{ from: location.pathname + location.search }} />
   }
   return bare ? <Outlet /> : <Layout />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { BadgeCheck, History, House, LayoutDashboard, LibraryBig, ListChecks, PanelsTopLeft, LogOut, Server, Settings, Sparkles, Users } from "lucide-react"
+import { BadgeCheck, History, House, LayoutDashboard, LibraryBig, ListChecks, MonitorDown, PanelsTopLeft, LogOut, Server, Settings, Sparkles, Users } from "lucide-react"
 import { api, workspaceBasePath, type Person } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { canSeeServer, canSeeTeam, has, mayApprove } from "@/lib/permissions"
@@ -18,6 +18,7 @@ import {
 import { RunStrip } from "./RunStrip"
 import { AgentBanner } from "./AgentDownload"
 import { ComputerStatusProvider } from "@/lib/computer-status"
+import { InstallNavItem, useInstallAction } from "./InstallApp"
 
 // Aprovações: leaders, TI approvers and admins always; others once something waits for them.
 const NAV = [
@@ -67,6 +68,7 @@ function Shell() {
     api.approvalsCount().then((c) => !gone && setApprovals(c.count), () => {})
     return () => { gone = true }
   }, [path])
+  const installApp = useInstallAction()
   if (!person) return null
 
   const logout = async () => {
@@ -99,6 +101,11 @@ function Shell() {
               <DropdownMenuItem onClick={() => navigate("/configuracoes")}>
                 <Settings className="size-4" /> Configurações
               </DropdownMenuItem>
+              {installApp.run && (
+                <DropdownMenuItem onClick={installApp.run}>
+                  <MonitorDown className="size-4" /> Instalar o Ziv
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={logout}>
                 <LogOut className="size-4" /> Sair
@@ -137,6 +144,7 @@ function Shell() {
         </nav>
 
         <div className="mt-auto hidden flex-col gap-2 p-3 md:flex">
+          {installApp.run && <InstallNavItem className={cn(NAV_ITEM, NAV_OFF, "-mb-1.5")} onClick={installApp.run} />}
           <NavLink to="/configuracoes" className={({ isActive }) => cn(NAV_ITEM, isActive ? NAV_ON : NAV_OFF)}>
             {({ isActive }) => (
               <>
@@ -170,6 +178,7 @@ function Shell() {
         </div>
       </main>
       <RunStrip />
+      {installApp.dialog}
     </div>
   )
 }
