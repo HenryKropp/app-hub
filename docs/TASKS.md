@@ -124,7 +124,8 @@ Desenho `docs/superpowers/specs/2026-11-30-skills-no-ziv-design.md`, plano `docs
 Henry: "os botões da lateral tão pequenos e o conteúdo fica muito longe da barra lateral". Comparou 4 jeitos numa página de opções e escolheu o A (Stripe/Linear).
 
 - [x] Botões da lateral maiores (38px de altura, ícone 18px, texto 15px), lateral com 248px; conteúdo encostado à esquerda (40px da lateral, até 1280px), espaço livre fica à direita; faixa de execuções alinhada ao conteúdo.
-- [ ] Deploy e olhada do Henry no navegador.
+- [x] Deploy em 2026-12-01 (produção conferida).
+- [ ] Olhada do Henry no navegador.
 
 ## Ziv como app instalável (PWA) (2026-12-01, ADR 054)
 
