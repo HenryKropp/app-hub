@@ -91,4 +91,10 @@ func TestChatPlanAsTextOnVer(t *testing.T) {
 	if !strings.Contains(text, `**Plano de teste de "Conta CNPJs"**`) || !strings.Contains(text, "/apps/"+itoa(appID)+"/plano-de-teste") {
 		t.Fatalf("text %q", text)
 	}
+	// The plan comes right after the situation line, with the order to copy
+	// it as is (Henry's test of 2026-12-04: Claude had summarized it away).
+	plan := strings.Index(text, "**Plano de teste")
+	if !strings.Contains(text, "sem resumir") || plan < 0 || strings.Count(text[:plan], "\n") > 3 {
+		t.Fatalf("plan not at the top: %q", text)
+	}
 }

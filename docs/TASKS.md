@@ -195,6 +195,7 @@ Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: d
 - [x] Caixa tirada (ADR 057, pedido do Henry): o Claude mostra o plano em tópicos no chat (onde roda, acessa, pula, chaves) e o link para confirmar no site.
 - [x] Deploy do plano em texto (conferido em produção em 2026-12-04; o servidor é de 2026-12-01 e já traz o "Confirme aqui").
 - [ ] Teste do Henry do plano em texto + link (começado em 2026-12-04, versão 4 do app 21 na empresa Teste, PC nº 4).
+  - Achado (2026-12-04, passo 1): o Claude deu só o link e resumiu o plano, que vinha no fim da resposta do `ver_versao`. Corrigido: o plano vem logo depois da situação, com a ordem de copiar sem resumir.
   - Achado: o plano confirmado fica preso ao PC escolhido. Se esse PC for desconectado (ex.: o nº 1 em 27/11) e o plano não mudar, a versão espera "o PC de teste ligar" até falhar em 24 h. Pedir o plano de novo quando o PC do plano for revogado.
 - [x] Sinal de vida nos canais do MCP (ADR 056): comentário SSE a cada 25 s.
 - [ ] `TestRecordSiteUse` (internal/shared/deploy) falha nesta máquina também no main sem mudanças ("audits 2"; o porteiro local não funciona). Conferir no GitHub e corrigir.

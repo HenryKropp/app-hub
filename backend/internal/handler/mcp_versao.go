@@ -348,6 +348,12 @@ func (h *Handler) toolVerVersao(ctx context.Context, req *mcp.CallToolRequest, i
 	if d.StatusReason != "" {
 		b.WriteString("\nMotivo: " + d.StatusReason)
 	}
+	// The plan goes right after the situation, before checks and log, so
+	// Claude does not lose it at the end of a long answer.
+	confirm, plan := h.planConfirm(ctx, in.AppID, d.ConfirmURL)
+	if confirm != "" {
+		b.WriteString(plan)
+	}
 	if len(d.Checks) > 0 {
 		b.WriteString("\nConferências:")
 		for _, c := range d.Checks {
@@ -376,10 +382,6 @@ func (h *Handler) toolVerVersao(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 	if log != "" {
 		b.WriteString("\nLog (senhas trocadas por ••••):\n" + log)
-	}
-	confirm, plan := h.planConfirm(ctx, in.AppID, d.ConfirmURL)
-	if confirm != "" {
-		b.WriteString(plan)
 	}
 	if draftLive(d.Status) && confirm == "" {
 		fmt.Fprintf(&b, "\nAinda não terminou: chame ver_versao de novo com esperar 30.")
@@ -431,7 +433,7 @@ func (h *Handler) planConfirm(ctx context.Context, appID int64, confirmURL strin
 	}
 	link = h.mcpLink("%s", confirmURL)
 	var b strings.Builder
-	b.WriteString("\nO plano de teste espera confirmação no site. Mostre à pessoa no chat, em tópicos curtos, assim:")
+	b.WriteString("\nO plano de teste espera confirmação no site. Copie para a pessoa no chat, antes de qualquer outra coisa, estes tópicos e o link, sem resumir (ela precisa ler o plano antes de confirmar):")
 	if plan, name := h.planForChat(ctx, appID); plan != nil {
 		fmt.Fprintf(&b, "\n\n**Plano de teste de %q**\n- Onde roda: no computador de quem confirmar, pelo Agente do Ziv", name)
 		b.WriteString("\n- Acessa: " + orNothing(strings.Join(plan.Acessa, "; ")))

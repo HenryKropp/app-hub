@@ -23,3 +23,7 @@ O texto aparece igual em qualquer cliente (Claude Code, claude.ai, Desktop), nã
 ## Alternatives Considered
 - Manter a caixa com texto melhor: o formato é do Claude Code e não muda; o Henry achou o visual ruim.
 - Confirmar por uma ferramenta chamada pelo Claude: o Claude poderia confirmar sozinho, sem a pessoa ver; contraria a regra de que o plano é confirmado por uma pessoa.
+
+## Ajuste (2026-12-04)
+
+No teste do Henry, o Claude resumiu a resposta do `ver_versao` e mostrou só o link, porque o plano vinha no fim, depois das conferências e do log. Agora o plano vem logo depois da situação da versão, com a instrução de copiar os tópicos e o link sem resumir.
