@@ -233,6 +233,7 @@ func (h *Handler) startVersaoTest(ctx context.Context, appID, draftID int64, nam
 	}
 	return toolOK(b.String(), map[string]any{
 		"app_id": appID, "versao": d.ID, "situacao": draftSituacao(d), "etapa": d.StageLabel, "confirmar": confirm, "chaves_faltando": missing,
+		"plano_de_teste": planField(confirm, plan),
 	})
 }
 
@@ -389,7 +390,7 @@ func (h *Handler) toolVerVersao(ctx context.Context, req *mcp.CallToolRequest, i
 	return toolOK(b.String(), map[string]any{
 		"app_id": in.AppID, "versao": d.ID, "situacao": situacao, "etapa": d.StageLabel, "motivo": d.StatusReason,
 		"terminou": !draftLive(d.Status), "conferencias": d.Checks, "arquivos": files, "log": log, "confirmar": confirm,
-		"versao_no_ar": d.VersionNumber, "mensagem": waiting,
+		"versao_no_ar": d.VersionNumber, "mensagem": waiting, "plano_de_teste": planField(confirm, plan),
 	})
 }
 
@@ -444,6 +445,16 @@ func (h *Handler) planConfirm(ctx context.Context, appID int64, confirmURL strin
 	}
 	fmt.Fprintf(&b, "\n\nConfirme aqui (o responsável pelo app ou um administrador): %s\n\nNão confirme pela pessoa nem diga que está confirmado.", link)
 	return link, b.String()
+}
+
+// planField is the plan for the structured answer. Claude Code hands Claude
+// only the structured content when there is one (Henry's test, 2026-12-04),
+// so the plan and the order to show it must be there too, not only in the text.
+func planField(confirm, plan string) string {
+	if confirm == "" {
+		return ""
+	}
+	return strings.TrimSpace(plan)
 }
 
 // planForChat is the plan the MCP person would see on the site, or nil.

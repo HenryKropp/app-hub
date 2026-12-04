@@ -84,7 +84,12 @@ func TestChatPlanAsTextOnVer(t *testing.T) {
 	setupAdmin(t, c)
 	s, asked := elicitSession(t, c, accept)
 	appID, draftID, _ := enviarNovo(t, h, s)
-	_, text, _ := callTool(t, s, "ver_versao", map[string]any{"app_id": appID, "versao": draftID})
+	_, text, out := callTool(t, s, "ver_versao", map[string]any{"app_id": appID, "versao": draftID})
+	// Claude Code hands Claude only the structured answer: the plan must be
+	// there too (Henry's test, 2026-12-04).
+	if p, _ := out["plano_de_teste"].(string); !strings.Contains(p, "- Onde roda:") || !strings.Contains(p, "sem resumir") || !strings.Contains(p, "/plano-de-teste") {
+		t.Fatalf("structured plan %q", p)
+	}
 	if asked.Load() != 0 || planVia(t, appID) != "" {
 		t.Fatalf("asked %d via %q", asked.Load(), planVia(t, appID))
 	}

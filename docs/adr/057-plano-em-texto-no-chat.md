@@ -27,3 +27,5 @@ O texto aparece igual em qualquer cliente (Claude Code, claude.ai, Desktop), nã
 ## Ajuste (2026-12-04)
 
 No teste do Henry, o Claude resumiu a resposta do `ver_versao` e mostrou só o link, porque o plano vinha no fim, depois das conferências e do log. Agora o plano vem logo depois da situação da versão, com a instrução de copiar os tópicos e o link sem resumir.
+
+Na 2ª tentativa o Claude resumiu de novo. A causa real: quando a ferramenta devolve dados estruturados, o Claude Code passa ao Claude só esses dados (o JSON), e não o texto. Por isso `enviar_versao` e `ver_versao` levam o plano, com a instrução de mostrar, também no campo `plano_de_teste`.
