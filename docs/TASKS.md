@@ -182,7 +182,7 @@ Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: d
 - [x] Teste no navegador do fluxo inteiro na empresa Teste (`e2e/governanca.mjs`).
 - [x] Revisão final do código e no ar (2026-11-18).
 - [x] Teste no ar (2026-11-18): app novo pelo Claude esperou a líder de Research e ela aprovou. Corrigido: o ver_versao dizia "no ar" num app novo ainda sem aprovação; o pedido mostrava "sem teste" depois do teste passar.
-- [ ] Resto do teste do Henry: rodar o app aprovado **passou** em 2026-12-01 (execução 25, ola.txt). Faltam recusar (precisa da Ana, líder de Research) e só pelo Claude. Versões 2 e 3 do app 21 estão esperando a confirmação do plano.
+- [ ] Resto do teste do Henry: rodar o app aprovado **passou** em 2026-12-01 (execução 25, ola.txt). Faltam recusar (precisa da Ana, líder de Research) e só pelo Claude. A versão 4 do app 21 passou e está no ar desde 2026-12-04 (as versões 2 e 3 foram canceladas).
 - [ ] Aviso por e-mail aos aprovadores, depois do domínio próprio.
 
 ## Confirmar o plano de teste no chat (2026-11-18, ADR 047)
@@ -190,11 +190,11 @@ Henry: "a conexão Claude → Ziv já funciona; queria Ziv → Claude também: d
 - [x] Sessões do MCP guardadas e presas à pessoa do token.
 - [x] Caixa no Claude Code (enviar_versao e ver_versao); link de reserva; o site mostra "pelo Claude Code".
 - [x] Revisão final e no ar (356b331).
-- [ ] Teste do Henry no Claude Code do Windows. 2026-12-01: o conector "ziv" foi recolocado (agora por login no navegador, conexão 5). 1ª vez: a caixa apareceu e o Henry a fechou com Esc. 2ª vez: a caixa chegou, mas a chamada caiu aos 5 min, porque o canal de eventos parado cai no Claude Code. Corrigido com o sinal de vida (ADR 056). Falta refazer o teste depois do deploy.
+- [x] Teste do Henry no Claude Code do Windows (fechado em 2026-12-04 pelo teste do plano em texto, sem a caixa). 2026-12-01: o conector "ziv" foi recolocado (agora por login no navegador, conexão 5). 1ª vez: a caixa apareceu e o Henry a fechou com Esc. 2ª vez: a caixa chegou, mas a chamada caiu aos 5 min, porque o canal de eventos parado cai no Claude Code. Corrigido com o sinal de vida (ADR 056). Falta refazer o teste depois do deploy.
   - Achado: a caixa aparece no terminal como uma pergunta de formulário, e o Henry não reconheceu que era ela; depois de vê-la, achou feia.
 - [x] Caixa tirada (ADR 057, pedido do Henry): o Claude mostra o plano em tópicos no chat (onde roda, acessa, pula, chaves) e o link para confirmar no site.
 - [x] Deploy do plano em texto (conferido em produção em 2026-12-04; o servidor é de 2026-12-01 e já traz o "Confirme aqui").
-- [ ] Teste do Henry do plano em texto + link (começado em 2026-12-04, versão 4 do app 21 na empresa Teste, PC nº 4).
+- [x] Teste do Henry do plano em texto + link **passou** (2026-12-04): versão 4 do app 21 na empresa Teste; plano em tópicos no chat, confirmado no site no PC nº 4, teste rodou e passou (no ar como versão 2 do app), e o Claude contou o resultado na mesma conversa.
   - Achado (2026-12-04, passo 1): o Claude deu só o link e resumiu o plano, que vinha no fim da resposta do `ver_versao`. Corrigido: o plano vem logo depois da situação, com a ordem de copiar sem resumir. 2ª tentativa: igual. Causa real (Ctrl+O no Claude Code): o Claude Code entrega ao Claude só a resposta em dados (JSON) quando ela existe, e o plano estava só no texto. Agora o plano vai também no campo `plano_de_teste`.
 - [ ] Conferir as outras ferramentas do MCP: instruções que estão só no texto (ex.: "não confirme pela pessoa", "acompanhe com ver_versao") não chegam ao Claude no Claude Code.
   - Corrigido na página (2026-12-04, passo 2 do Henry): a página escolhia por baixo o PC do plano antigo (nº 1, desconectado) e recusava "não está ligado"; agora só usa o PC antigo se ele ainda está na lista.
