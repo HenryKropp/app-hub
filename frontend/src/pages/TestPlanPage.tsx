@@ -26,7 +26,10 @@ export function TestPlanPage() {
       (p) => {
         if (!alive) return
         setPlan(p)
-        const chosen = p.confirmed?.computer_id ?? p.computers.find((c) => c.connected)?.id ?? p.computers[0]?.id
+        // The PC of the last plan only if it is still in the list: a PC taken
+        // off the Ziv drops out of it, and confirming on it would fail.
+        const kept = p.computers.find((c) => c.id === p.confirmed?.computer_id)?.id
+        const chosen = kept ?? p.computers.find((c) => c.connected)?.id ?? p.computers[0]?.id
         setPc(chosen ? String(chosen) : "")
       },
       (e: Error) => alive && setError(e.message),

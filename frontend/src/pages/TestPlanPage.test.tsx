@@ -69,3 +69,14 @@ test("a plan confirmed in the Claude Code chat says so", async () => {
   mount()
   expect(await screen.findByText(/Plano confirmado por Henry pelo Claude Code em 18\/11/)).toBeInTheDocument()
 })
+
+// Henry's test of 2026-12-04: the plan had been confirmed on a PC later taken
+// off the Ziv. The page must pick a PC that is in the list, not the old one.
+test("a new plan on a removed PC confirms on a PC from the list", async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api.testPlan, "get").mockResolvedValue(plan({ confirmed: { by: "Henry", at: "2026-11-18T12:00:00Z", computer_id: 1 }, matches: false }))
+  const confirm = vi.spyOn(api.testPlan, "confirm").mockResolvedValue(plan({ confirmed: { by: "Henry", at: "2026-12-04T12:00:00Z", computer_id: 7 }, matches: true }))
+  mount()
+  await user.click(await screen.findByRole("button", { name: "Confirmar plano de teste" }))
+  expect(confirm).toHaveBeenCalledWith(4, "abc", 7)
+})
